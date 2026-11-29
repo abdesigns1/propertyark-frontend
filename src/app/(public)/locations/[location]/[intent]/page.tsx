@@ -33,7 +33,7 @@ interface PropertySeoLandingPageProps {
 
 // Location landing pages change with the public catalogue, but do not need a
 // fresh server render for every visitor.
-export const revalidate = 5 * 60;
+export const revalidate = 300;
 
 function formatPrice(value: number, currency: string) {
   return new Intl.NumberFormat("en-NG", {

@@ -25,7 +25,7 @@ const STATIC_ROUTES = [
 
 // Reuse a generated sitemap instead of rebuilding the complete property
 // catalogue for every crawler request.
-export const revalidate = 60 * 60;
+export const revalidate = 3600;
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const staticEntries: MetadataRoute.Sitemap = STATIC_ROUTES.map((path) => ({

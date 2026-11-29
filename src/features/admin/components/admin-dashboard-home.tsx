@@ -23,10 +23,10 @@ import {
   Sparkles,
   Users,
   UserRound,
-  UserPlus,
   WalletCards,
 } from "lucide-react";
 import { Bar, CartesianGrid, ComposedChart, XAxis, YAxis } from "recharts";
+import { AdminCreateStaffDialog } from "@/features/admin/components/admin-create-staff-dialog";
 import { AdminSidebar } from "@/features/admin/components/admin-sidebar";
 import { AdminStatCard } from "@/features/admin/components/admin-stat-card";
 import {
@@ -1327,10 +1327,7 @@ export function AdminDashboardHome() {
                   <Download data-icon="inline-start" />
                   Generate Report
                 </Button>
-                <Button size="lg">
-                  <UserPlus data-icon="inline-start" />
-                  Add Admin
-                </Button>
+                <AdminCreateStaffDialog buttonSize="lg" />
               </div>
             </CardContent>
           </Card>

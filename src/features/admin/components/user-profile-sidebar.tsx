@@ -19,11 +19,20 @@ import {
 import type { AdminUser } from "@/services/admin.service";
 import { DeleteAccountButton } from "@/features/admin/components/delete-account-button";
 
-export function UserProfileSidebar({ user }: { user: AdminUser }) {
+export function UserProfileSidebar({
+  user,
+  canPerformAdminActions,
+}: {
+  user: AdminUser;
+  canPerformAdminActions: boolean;
+}) {
   return (
     <aside className="flex flex-col gap-6">
       <UserIdentityCard user={user} />
-      <AdministrativeActions user={user} />
+      <AdministrativeActions
+        user={user}
+        canPerformAdminActions={canPerformAdminActions}
+      />
       <VerificationChecklist user={user} />
     </aside>
   );
@@ -66,7 +75,13 @@ function UserIdentityCard({ user }: { user: AdminUser }) {
   );
 }
 
-function AdministrativeActions({ user }: { user: AdminUser }) {
+function AdministrativeActions({
+  user,
+  canPerformAdminActions,
+}: {
+  user: AdminUser;
+  canPerformAdminActions: boolean;
+}) {
   return (
     <Card>
       <CardHeader>
@@ -75,17 +90,19 @@ function AdministrativeActions({ user }: { user: AdminUser }) {
         </CardTitle>
       </CardHeader>
       <CardContent className="flex flex-col gap-2">
-        <Button variant="outline" className="h-14 justify-start" asChild>
-          <Link
-            href={{
-              pathname: "/admin/settings/notifications",
-              query: { audience: "USER", recipientId: user.id },
-            }}
-          >
-            <BellRing data-icon="inline-start" />
-            Send Notification
-          </Link>
-        </Button>
+        {canPerformAdminActions && (
+          <Button variant="outline" className="h-14 justify-start" asChild>
+            <Link
+              href={{
+                pathname: "/admin/settings/notifications",
+                query: { audience: "USER", recipientId: user.id },
+              }}
+            >
+              <BellRing data-icon="inline-start" />
+              Send Notification
+            </Link>
+          </Button>
+        )}
         <Button variant="outline" className="h-14 justify-start" asChild>
           <a href={`mailto:${user.email}`}>
             <Send data-icon="inline-start" />
@@ -100,11 +117,13 @@ function AdministrativeActions({ user }: { user: AdminUser }) {
           <Flag data-icon="inline-start" />
           Flag for Review
         </Button>
-        <DeleteAccountButton
-          userId={user.id}
-          fullName={user.fullName}
-          role={user.role}
-        />
+        {canPerformAdminActions && (
+          <DeleteAccountButton
+            userId={user.id}
+            fullName={user.fullName}
+            role={user.role}
+          />
+        )}
       </CardContent>
     </Card>
   );

@@ -636,6 +636,17 @@ export const adminService = {
       .patch(`/users/${encodeURIComponent(userId)}`, { role })
       .then(({ data }) => data),
 
+  updateUser: (
+    userId: string,
+    updates: Pick<AdminUser, "fullName" | "phone" | "location">,
+  ) =>
+    api
+      .patch<ApiEnvelope<{ user: AdminUser }>>(
+        `/users/${encodeURIComponent(userId)}`,
+        updates,
+      )
+      .then(({ data }) => data.data.user),
+
   getUserStats: () =>
     api
       .get<

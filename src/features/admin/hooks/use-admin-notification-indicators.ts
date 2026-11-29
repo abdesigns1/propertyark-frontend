@@ -13,6 +13,7 @@ import { chatService } from "@/services/chat.service";
 import { contactService } from "@/services/contact.service";
 import { newsletterService } from "@/services/newsletter.service";
 import { professionalServiceService } from "@/services/professional-service.service";
+import { useAuthStore } from "@/store/auth.store";
 
 // Navigation badges are useful ambient information, but they should not
 // compete with the active page for bandwidth every few seconds.
@@ -102,6 +103,11 @@ function countNewItems(
 
 export function useAdminNotificationIndicators(enabled = true) {
   const pathname = usePathname();
+  const role = useAuthStore((state) => state.role);
+  const adminEnabled = enabled && role === "admin";
+  const moderationEnabled =
+    enabled && (role === "admin" || role === "staff");
+  const supportEnabled = enabled && (role === "admin" || role === "staff");
   const seenMarkersSnapshot = useSyncExternalStore(
     subscribeToSeenMarkers,
     getSeenMarkersSnapshot,
@@ -112,7 +118,7 @@ export function useAdminNotificationIndicators(enabled = true) {
     [seenMarkersSnapshot],
   );
   const notifications = useAdminNotifications(enabled);
-  const kyc = useAdminKycStats(enabled);
+  const kyc = useAdminKycStats(moderationEnabled);
   const properties = useQuery({
     queryKey: ["admin", "navigation-indicators", "pending-properties"],
     queryFn: () =>
@@ -121,7 +127,7 @@ export function useAdminNotificationIndicators(enabled = true) {
         limit: 1,
         status: "PENDING",
       }),
-    enabled,
+    enabled: moderationEnabled,
     staleTime: INDICATOR_REFRESH_INTERVAL,
     refetchInterval: INDICATOR_REFRESH_INTERVAL,
     refetchIntervalInBackground: false,
@@ -142,7 +148,7 @@ export function useAdminNotificationIndicators(enabled = true) {
         pending: pending.length,
       };
     },
-    enabled,
+    enabled: supportEnabled,
     staleTime: INDICATOR_REFRESH_INTERVAL,
     refetchInterval: INDICATOR_REFRESH_INTERVAL,
     refetchIntervalInBackground: false,
@@ -151,7 +157,7 @@ export function useAdminNotificationIndicators(enabled = true) {
   const contacts = useQuery({
     queryKey: contactMessageKeys.all,
     queryFn: contactService.getAll,
-    enabled,
+    enabled: adminEnabled,
     staleTime: INDICATOR_REFRESH_INTERVAL,
     refetchInterval: INDICATOR_REFRESH_INTERVAL,
     refetchIntervalInBackground: false,
@@ -160,7 +166,7 @@ export function useAdminNotificationIndicators(enabled = true) {
   const newsletter = useQuery({
     queryKey: newsletterKeys.subscribers,
     queryFn: newsletterService.getSubscribers,
-    enabled,
+    enabled: adminEnabled,
     staleTime: INDICATOR_REFRESH_INTERVAL,
     refetchInterval: INDICATOR_REFRESH_INTERVAL,
     refetchIntervalInBackground: false,
@@ -169,7 +175,7 @@ export function useAdminNotificationIndicators(enabled = true) {
   const professionalServices = useQuery({
     queryKey: professionalServiceKeys.all,
     queryFn: professionalServiceService.getAll,
-    enabled,
+    enabled: adminEnabled,
     staleTime: INDICATOR_REFRESH_INTERVAL,
     refetchInterval: INDICATOR_REFRESH_INTERVAL,
     refetchIntervalInBackground: false,

@@ -21,11 +21,13 @@ import {
   LandPlot,
   LockKeyhole,
   MapPin,
+  Pencil,
   ShieldCheck,
   StarOff,
 } from "lucide-react";
 import { toast } from "sonner";
 import { AdminActionDialog } from "@/features/admin/components/admin-action-dialog";
+import { AdminReassignPropertyVendorDialog } from "@/features/admin/components/admin-reassign-property-vendor-dialog";
 import { AdminWorkspace } from "@/features/admin/components/admin-workspace";
 import { useAdminProperty } from "@/features/admin/hooks/use-admin-dashboard";
 import {
@@ -76,6 +78,7 @@ import {
 } from "@/features/properties/utils/normalize-property-response";
 import { PropertyImageLightbox } from "@/features/properties/components/property-image-lightbox";
 import { cn } from "@/lib/utils";
+import { useAuthStore } from "@/store/auth.store";
 import { useAdminCreditSettings } from "@/features/admin/hooks/use-admin-credit";
 import { DEFAULT_CREDIT_SETTINGS } from "@/services/admin-credit.service";
 import { propertyService } from "@/services/property.service";
@@ -83,7 +86,6 @@ import { parsePropertyLandmarks } from "@/features/properties/utils/property-lan
 import { PropertyListingDate } from "@/features/properties/components/property-listing-date";
 import { getPropertyListedAt } from "@/features/properties/utils/property-listing-date";
 import { PdfDocumentPreview } from "@/features/vendor/components/pdf-document-preview";
-import { useAuthStore } from "@/store/auth.store";
 
 export function AdminPropertyDetailsPage({
   propertyId,
@@ -127,6 +129,7 @@ function PropertyReviewContent({ propertyId }: { propertyId: string }) {
 
 function PropertyReview({ property }: { property: PropertyApiItem }) {
   const queryClient = useQueryClient();
+  const isAdmin = useAuthStore((state) => state.role === "admin");
   const [selectedImage, setSelectedImage] = useState(0);
   const [decision, setDecision] = useState<"reject" | "changes" | null>(null);
   const [approveOpen, setApproveOpen] = useState(false);
@@ -157,7 +160,7 @@ function PropertyReview({ property }: { property: PropertyApiItem }) {
   const checklistComplete = propertyReviewChecks.every(
     (item) => reviewChecks[item.id],
   );
-  const creditSettings = useAdminCreditSettings();
+  const creditSettings = useAdminCreditSettings(isAdmin);
   const featureCost =
     creditSettings.data?.featurePropertyCost ??
     DEFAULT_CREDIT_SETTINGS.featurePropertyCost;
@@ -268,13 +271,33 @@ function PropertyReview({ property }: { property: PropertyApiItem }) {
             </span>
           </div>
         </div>
-        <div className="flex items-end justify-between gap-3 sm:block sm:text-right">
-          <p className="text-xl font-bold text-primary sm:text-2xl">
-            {adminPropertyPrice(property)}
-          </p>
-          <p className="text-sm text-muted-foreground">
-            {listingLabel(property.listingType)}
-          </p>
+        <div className="flex items-end justify-between gap-3 sm:flex-col sm:items-end sm:text-right">
+          <div>
+            <p className="text-xl font-bold text-primary sm:text-2xl">
+              {adminPropertyPrice(property)}
+            </p>
+            <p className="text-sm text-muted-foreground">
+              {listingLabel(property.listingType)}
+            </p>
+          </div>
+          {isAdmin && (
+            <div className="flex flex-wrap justify-end gap-2">
+              <AdminReassignPropertyVendorDialog
+                propertyId={property.id}
+                propertyName={property.name}
+                currentVendorId={property.vendorId}
+                currentVendorName={
+                  property.vendor?.fullName ?? "the current vendor"
+                }
+              />
+              <Button variant="outline" size="sm" asChild>
+                <Link href={`/admin/properties/${property.id}/edit`}>
+                  <Pencil data-icon="inline-start" />
+                  Edit Property
+                </Link>
+              </Button>
+            </div>
+          )}
         </div>
       </header>
 
@@ -327,7 +350,7 @@ function PropertyReview({ property }: { property: PropertyApiItem }) {
             This property has already been verified and approved.
           </p>
         )}
-        {property.isFeatured && (
+        {property.isFeatured && isAdmin && (
           <Button
             variant="outline"
             disabled={unfeature.isPending}

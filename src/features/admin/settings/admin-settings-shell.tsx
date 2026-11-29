@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import { ArrowUpRight, ShieldCheck } from "lucide-react";
 import { AdminWorkspace } from "@/features/admin/components/admin-workspace";
 import { adminSettingsNavigation } from "@/features/admin/settings/admin-settings-config";
+import { useAuthStore } from "@/store/auth.store";
 import {
   Card,
   CardContent,
@@ -20,16 +21,22 @@ export function AdminSettingsShell({
   children: React.ReactNode;
 }) {
   const pathname = usePathname();
+  const role = useAuthStore((state) => state.role);
+  const isStaff = role === "staff";
+  const visibleNavigation = adminSettingsNavigation.filter(
+    ({ href }) => !isStaff || href !== "/admin/settings/notifications",
+  );
   return (
     <AdminWorkspace>
       <main className="mx-auto max-w-[1500px] p-4 sm:p-6 lg:p-8">
         <header>
           <h1 className="text-3xl font-semibold tracking-tight">
-            Admin Settings
+            {isStaff ? "Staff Settings" : "Admin Settings"}
           </h1>
           <p className="mt-2 text-muted-foreground">
-            Manage your administrator account, security, and platform
-            communications.
+            {isStaff
+              ? "Manage your staff account details and account security."
+              : "Manage your administrator account, security, and platform communications."}
           </p>
         </header>
         <div className="mt-8 grid items-start gap-6 lg:grid-cols-[280px_minmax(0,1fr)]">
@@ -41,7 +48,7 @@ export function AdminSettingsShell({
                 </CardTitle>
               </CardHeader>
               <CardContent className="flex flex-col gap-1">
-                {adminSettingsNavigation.map(
+                {visibleNavigation.map(
                   ({ label, href, icon: Icon, external }) => {
                     const active = !external && pathname === href;
                     return (
@@ -72,8 +79,8 @@ export function AdminSettingsShell({
                   administration
                 </CardTitle>
                 <CardDescription>
-                  Changes are sent directly to the authenticated PropertyArk
-                  API.
+                  Your account changes are sent securely to the authenticated
+                  PropertyArk API.
                 </CardDescription>
               </CardHeader>
             </Card>

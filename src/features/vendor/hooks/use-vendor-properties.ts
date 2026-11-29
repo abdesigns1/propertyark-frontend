@@ -9,13 +9,13 @@ export function vendorPropertiesQueryKey(accountKey: string) {
   return ["vendor", "properties", accountKey] as const;
 }
 
-export function useVendorProperties() {
+export function useVendorProperties(enabled = true) {
   const accountKey = useAccountKey();
 
   return useQuery({
     queryKey: vendorPropertiesQueryKey(accountKey ?? "unresolved-session"),
     queryFn: () => propertyService.getVendorProperties({ page: 1, limit: 100 }),
-    enabled: Boolean(accountKey),
+    enabled: enabled && Boolean(accountKey),
     staleTime: 60_000,
     retry: (failureCount, error) => {
       if (

@@ -13,6 +13,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Spinner } from "@/components/ui/spinner";
+import { useProfessionalServiceLocalStatus } from "@/features/professional-services/hooks/use-professional-service-local-status";
 import { useDeleteProfessionalService } from "@/features/professional-services/hooks/use-professional-services";
 import { professionalServiceLabel } from "@/features/professional-services/lib/professional-service-options";
 import { getApiErrorMessage } from "@/services/api-error";
@@ -30,12 +31,14 @@ export function ProfessionalServiceDeleteDialog({
   onDeleted?: () => void;
 }) {
   const deleteRequest = useDeleteProfessionalService();
+  const { removeStatus } = useProfessionalServiceLocalStatus();
 
   function confirmDelete() {
     if (!request || deleteRequest.isPending) return;
 
     deleteRequest.mutate(request.id, {
       onSuccess: () => {
+        removeStatus(request.id);
         toast.success("Professional service request deleted.");
         onOpenChange(false);
         onDeleted?.();

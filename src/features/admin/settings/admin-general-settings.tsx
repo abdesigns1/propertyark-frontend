@@ -34,6 +34,7 @@ import { useAuthStore } from "@/store/auth.store";
 const profileKey = ["admin", "settings", "profile"] as const;
 
 export function AdminGeneralSettings() {
+  const role = useAuthStore((state) => state.role);
   const query = useQuery({
     queryKey: profileKey,
     queryFn: settingsService.getProfile,
@@ -41,13 +42,21 @@ export function AdminGeneralSettings() {
   if (query.isLoading)
     return <Skeleton className="h-[520px] w-full rounded-xl" />;
   if (!query.data) return null;
-  return <AdminGeneralSettingsForm key={query.data.id} profile={query.data} />;
+  return (
+    <AdminGeneralSettingsForm
+      key={query.data.id}
+      profile={query.data}
+      isStaff={role === "staff"}
+    />
+  );
 }
 
 function AdminGeneralSettingsForm({
   profile,
+  isStaff,
 }: {
   profile: VendorSettingsProfile;
+  isStaff: boolean;
 }) {
   const queryClient = useQueryClient();
   const updateUser = useAuthStore((state) => state.updateUser);
@@ -75,7 +84,7 @@ function AdminGeneralSettingsForm({
         location: profile.location,
       });
       await queryClient.invalidateQueries({ queryKey: profileKey });
-      toast.success("Admin profile updated.");
+      toast.success(`${isStaff ? "Staff" : "Admin"} profile updated.`);
     },
     onError: (error) =>
       toast.error(
@@ -89,7 +98,7 @@ function AdminGeneralSettingsForm({
       setAvatarUrl(nextAvatarUrl ?? "");
       updateUser({ avatarUrl: nextAvatarUrl });
       queryClient.setQueryData<VendorSettingsProfile>(profileKey, updated);
-      toast.success("Admin profile picture updated.");
+      toast.success(`${isStaff ? "Staff" : "Admin"} profile picture updated.`);
     },
     onError: (error) =>
       toast.error(
@@ -105,7 +114,7 @@ function AdminGeneralSettingsForm({
         ...updated,
         avatarUrl: null,
       });
-      toast.success("Admin profile picture removed.");
+      toast.success(`${isStaff ? "Staff" : "Admin"} profile picture removed.`);
     },
     onError: (error) =>
       toast.error(
@@ -140,7 +149,7 @@ function AdminGeneralSettingsForm({
           </CardTitle>
           <CardDescription>
             Update the contact details attached to your authenticated
-            administrator account.
+            {isStaff ? "staff" : "administrator"} account.
           </CardDescription>
           <CardAction>
             <Badge variant="secondary">
@@ -219,7 +228,7 @@ function AdminGeneralSettingsForm({
                   type="file"
                   accept="image/jpeg,image/png,image/gif"
                   className="hidden"
-                  aria-label="Choose administrator profile picture"
+                  aria-label={`Choose ${isStaff ? "staff" : "administrator"} profile picture`}
                   onChange={(event) => {
                     chooseAvatar(event.target.files?.[0]);
                     event.target.value = "";

@@ -6,6 +6,7 @@ import { CheckCircle2, LoaderCircle, ShieldCheck } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
 import { PropertyArkMark } from "@/components/admin/propertyark-mark";
 import { useAuthStore } from "@/store/auth.store";
+import { getAdminLandingPath } from "@/features/admin/lib/admin-access";
 
 export function AdminRedirectScreen() {
   const router = useRouter();
@@ -17,7 +18,7 @@ export function AdminRedirectScreen() {
   useEffect(() => {
     const destination =
       isAuthenticated && (role === "admin" || role === "staff")
-        ? "/admin/dashboard"
+        ? getAdminLandingPath(role)
         : "/admin/login";
     const timer = window.setTimeout(() => router.replace(destination), 1200);
     return () => window.clearTimeout(timer);
@@ -44,7 +45,7 @@ export function AdminRedirectScreen() {
           </div>
           <p className="inline-flex items-center gap-2 text-sm font-medium text-primary">
             <LoaderCircle className="animate-spin" />
-            Redirecting to admin dashboard…
+            Redirecting to your workspace…
           </p>
         </CardContent>
       </Card>

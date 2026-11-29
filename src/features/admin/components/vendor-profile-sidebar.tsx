@@ -27,10 +27,12 @@ export function VendorProfileSidebar({
   user,
   properties,
   propertiesLoading,
+  canPerformAdminActions,
 }: {
   user: AdminUser;
   properties: Property[];
   propertiesLoading: boolean;
+  canPerformAdminActions: boolean;
 }) {
   return (
     <aside className="flex flex-col gap-6">
@@ -39,7 +41,10 @@ export function VendorProfileSidebar({
         propertyCount={properties.length}
         propertiesLoading={propertiesLoading}
       />
-      <VendorAdminActions user={user} />
+      <VendorAdminActions
+        user={user}
+        canPerformAdminActions={canPerformAdminActions}
+      />
       <VerificationChecklist user={user} />
     </aside>
   );
@@ -128,7 +133,13 @@ function Metric({
   );
 }
 
-function VendorAdminActions({ user }: { user: AdminUser }) {
+function VendorAdminActions({
+  user,
+  canPerformAdminActions,
+}: {
+  user: AdminUser;
+  canPerformAdminActions: boolean;
+}) {
   return (
     <Card>
       <CardHeader>
@@ -137,16 +148,18 @@ function VendorAdminActions({ user }: { user: AdminUser }) {
         </CardTitle>
       </CardHeader>
       <CardContent className="flex flex-col gap-2">
-        <Button variant="outline" className="h-14 justify-start" asChild>
-          <Link
-            href={{
-              pathname: "/admin/settings/notifications",
-              query: { audience: "VENDOR", recipientId: user.id },
-            }}
-          >
-            <BellRing data-icon="inline-start" /> Send Notification
-          </Link>
-        </Button>
+        {canPerformAdminActions && (
+          <Button variant="outline" className="h-14 justify-start" asChild>
+            <Link
+              href={{
+                pathname: "/admin/settings/notifications",
+                query: { audience: "VENDOR", recipientId: user.id },
+              }}
+            >
+              <BellRing data-icon="inline-start" /> Send Notification
+            </Link>
+          </Button>
+        )}
         <Button variant="outline" className="h-14 justify-start" asChild>
           <a href={`mailto:${user.email}`}>
             <Send data-icon="inline-start" /> Send Direct Email
@@ -159,11 +172,13 @@ function VendorAdminActions({ user }: { user: AdminUser }) {
         >
           <Flag data-icon="inline-start" /> Flag for Review
         </Button>
-        <DeleteAccountButton
-          userId={user.id}
-          fullName={user.fullName}
-          role={user.role}
-        />
+        {canPerformAdminActions && (
+          <DeleteAccountButton
+            userId={user.id}
+            fullName={user.fullName}
+            role={user.role}
+          />
+        )}
       </CardContent>
     </Card>
   );

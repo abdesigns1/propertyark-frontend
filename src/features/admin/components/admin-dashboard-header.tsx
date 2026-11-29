@@ -48,6 +48,7 @@ export function AdminDashboardHeader() {
   const clearAuth = useAuthStore((state) => state.clearAuth);
   const identity = adminDisplayIdentity(user, role);
   const { notificationTotal } = useAdminNotificationIndicators();
+  const isAdmin = role === "admin";
 
   function handleLogout() {
     clearAuth();
@@ -146,19 +147,27 @@ export function AdminDashboardHeader() {
                 <House />
                 Go to Home
               </DropdownMenuItem>
+              {isAdmin && (
+                <>
+                  <DropdownMenuItem
+                    onSelect={() => router.push("/admin/dashboard")}
+                  >
+                    <LayoutDashboard />
+                    Dashboard
+                  </DropdownMenuItem>
+                  <DropdownMenuItem
+                    onSelect={() => router.push("/admin/settings")}
+                  >
+                    <Settings />
+                    System settings
+                  </DropdownMenuItem>
+                </>
+              )}
               <DropdownMenuItem
-                onSelect={() => router.push("/admin/dashboard")}
+                onSelect={() => router.push("/admin/users")}
               >
-                <LayoutDashboard />
-                Dashboard
-              </DropdownMenuItem>
-              <DropdownMenuItem onSelect={() => router.push("/admin/users")}>
                 <UserRound />
                 User management
-              </DropdownMenuItem>
-              <DropdownMenuItem onSelect={() => router.push("/admin/settings")}>
-                <Settings />
-                System settings
               </DropdownMenuItem>
             </DropdownMenuGroup>
             <DropdownMenuSeparator />

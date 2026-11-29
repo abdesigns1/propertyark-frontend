@@ -70,9 +70,13 @@ import { getApiErrorMessage } from "@/services/api-error";
 import { propertyService } from "@/services/property.service";
 import type { PropertyApiItem } from "@/features/properties/types/api";
 import { cn } from "@/lib/utils";
+import { useAuthStore } from "@/store/auth.store";
 
 export function AdminPropertiesPage() {
   const queryClient = useQueryClient();
+  const role = useAuthStore((state) => state.role);
+  const isAdmin = role === "admin";
+  const isStaff = role === "staff";
   const [page, setPage] = useState(1);
   const [status, setStatus] = useState("ALL");
   const [category, setCategory] = useState("ALL");
@@ -94,7 +98,7 @@ export function AdminPropertiesPage() {
   );
   const statsQuery = useAdminProperties(1, "ALL");
   const featuredQuery = useAdminFeaturedProperties();
-  const creditSettings = useAdminCreditSettings();
+  const creditSettings = useAdminCreditSettings(isAdmin);
   const featureCost =
     creditSettings.data?.featurePropertyCost ??
     DEFAULT_CREDIT_SETTINGS.featurePropertyCost;
@@ -255,9 +259,13 @@ export function AdminPropertiesPage() {
             >
               <Download data-icon="inline-start" /> Export CSV
             </Button>
-            <Button disabled title="Property creation is currently vendor-only">
-              <Plus data-icon="inline-start" /> Add New Property
-            </Button>
+            {(isAdmin || isStaff) && (
+              <Button asChild>
+                <Link href="/admin/properties/new">
+                  <Plus data-icon="inline-start" /> Add Property for Vendor
+                </Link>
+              </Button>
+            )}
           </div>
         </header>
 
@@ -312,6 +320,7 @@ export function AdminPropertiesPage() {
               <PropertiesTable
                 properties={properties}
                 featureCost={featureCost}
+                canManagePlacement={isAdmin}
                 onRemoveFeatured={setRemoveTarget}
                 onDelete={setDeleteTarget}
               />
@@ -505,11 +514,13 @@ function FilterSelect({
 function PropertiesTable({
   properties,
   featureCost,
+  canManagePlacement,
   onRemoveFeatured,
   onDelete,
 }: {
   properties: AdminManagedProperty[];
   featureCost: number;
+  canManagePlacement: boolean;
   onRemoveFeatured: (property: AdminManagedProperty) => void;
   onDelete: (property: AdminManagedProperty) => void;
 }) {
@@ -535,6 +546,7 @@ function PropertiesTable({
               key={property.id}
               property={property}
               featureCost={featureCost}
+              canManagePlacement={canManagePlacement}
               onRemoveFeatured={onRemoveFeatured}
               onDelete={onDelete}
             />
@@ -553,11 +565,13 @@ function PropertiesTable({
 function PropertyRow({
   property,
   featureCost,
+  canManagePlacement,
   onRemoveFeatured,
   onDelete,
 }: {
   property: AdminManagedProperty;
   featureCost: number;
+  canManagePlacement: boolean;
   onRemoveFeatured: (property: AdminManagedProperty) => void;
   onDelete: (property: AdminManagedProperty) => void;
 }) {
@@ -626,7 +640,7 @@ function PropertyRow({
       </TableCell>
       <TableCell className="pr-6 text-right">
         <div className="flex justify-end gap-2">
-          {property.isFeatured && (
+          {property.isFeatured && canManagePlacement && (
             <Button
               variant="outline"
               size="sm"
@@ -641,14 +655,21 @@ function PropertyRow({
               View Details
             </Link>
           </Button>
-          <Button
-            variant="destructive"
-            size="sm"
-            onClick={() => onDelete(property)}
-          >
-            <Trash2 data-icon="inline-start" />
-            Delete
-          </Button>
+          {canManagePlacement && (
+            <Button variant="outline" size="sm" asChild>
+              <Link href={`/admin/properties/${property.id}/edit`}>Edit</Link>
+            </Button>
+          )}
+          {canManagePlacement && (
+            <Button
+              variant="destructive"
+              size="sm"
+              onClick={() => onDelete(property)}
+            >
+              <Trash2 data-icon="inline-start" />
+              Delete
+            </Button>
+          )}
         </div>
       </TableCell>
     </TableRow>

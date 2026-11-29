@@ -3,6 +3,7 @@
 import { useMemo, useState } from "react";
 import { Download, Search } from "lucide-react";
 import { toast } from "sonner";
+import { AdminCreateStaffDialog } from "@/features/admin/components/admin-create-staff-dialog";
 import { AdminUsersTable } from "@/features/admin/components/admin-users-table";
 import { AdminUserStatsCards } from "@/features/admin/components/admin-user-stats";
 import { AdminWorkspace } from "@/features/admin/components/admin-workspace";
@@ -25,11 +26,13 @@ import { Spinner } from "@/components/ui/spinner";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { cn } from "@/lib/utils";
 import { adminService } from "@/services/admin.service";
+import { useAuthStore } from "@/store/auth.store";
 
 const userFilters = [
   { value: "all", label: "All Users" },
   { value: "user", label: "Users" },
   { value: "vendor", label: "Vendors" },
+  { value: "staff", label: "Staff" },
   { value: "admin", label: "Admins" },
 ] as const;
 
@@ -40,6 +43,7 @@ const verificationFilters = [
 ] as const;
 
 export function AdminUsersPage() {
+  const isAdmin = useAuthStore((state) => state.role === "admin");
   const [page, setPage] = useState(1);
   const [filter, setFilter] = useState("all");
   const [verificationFilter, setVerificationFilter] = useState("all");
@@ -122,14 +126,23 @@ export function AdminUsersPage() {
               Manage your Platform Total Users
             </p>
           </div>
-          <Button variant="outline" onClick={exportCsv} disabled={isExporting}>
-            {isExporting ? (
-              <Spinner data-icon="inline-start" />
-            ) : (
-              <Download data-icon="inline-start" />
-            )}
-            {isExporting ? "Exporting all users..." : "Export All Users"}
-          </Button>
+          {isAdmin && (
+            <div className="flex flex-wrap gap-2">
+              <Button
+                variant="outline"
+                onClick={exportCsv}
+                disabled={isExporting}
+              >
+                {isExporting ? (
+                  <Spinner data-icon="inline-start" />
+                ) : (
+                  <Download data-icon="inline-start" />
+                )}
+                {isExporting ? "Exporting all users..." : "Export All Users"}
+              </Button>
+              <AdminCreateStaffDialog />
+            </div>
+          )}
         </section>
 
         <section className="mt-8">

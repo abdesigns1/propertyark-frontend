@@ -9,6 +9,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { adminNavigation } from "@/features/admin/data/dashboard-data";
 import { adminDisplayIdentity } from "@/features/admin/lib/admin-identity";
+import { canAccessAdminNavigationItem } from "@/features/admin/lib/admin-access";
 import { useAdminNotificationIndicators } from "@/features/admin/hooks/use-admin-notification-indicators";
 import { useAuthStore } from "@/store/auth.store";
 import { cn } from "@/lib/utils";
@@ -31,6 +32,9 @@ export function AdminSidebar({
   const clearAuth = useAuthStore((state) => state.clearAuth);
   const identity = adminDisplayIdentity(user, role);
   const indicators = useAdminNotificationIndicators(indicatorsEnabled);
+  const visibleNavigation = adminNavigation.filter(({ href }) =>
+    canAccessAdminNavigationItem(role, href),
+  );
   const indicatorByHref: Record<string, number> = {
     "/admin/properties": indicators.propertyPending,
     "/admin/professional-services": indicators.professionalServicesNew,
@@ -68,7 +72,7 @@ export function AdminSidebar({
         )}
       </div>
       <nav className="mt-9 flex min-h-0 flex-1 flex-col gap-1.5 overflow-y-auto overscroll-contain pr-1 pb-6 [scrollbar-color:rgb(255_255_255_/_0.25)_transparent] [scrollbar-width:thin] lg:gap-0.5 lg:pb-2">
-        {adminNavigation.map(({ label, href, icon: Icon }) => {
+        {visibleNavigation.map(({ label, href, icon: Icon }) => {
           const indicator = indicatorByHref[href] ?? 0;
           return (
             <Link

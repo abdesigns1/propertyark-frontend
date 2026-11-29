@@ -24,6 +24,7 @@ import { Input } from "@/components/ui/input";
 import { getApiErrorMessage } from "@/services/api-error";
 import { settingsService } from "@/services/settings.service";
 import { finishPasswordChange } from "@/features/authentication/utils/password-change-session";
+import { useAuthStore } from "@/store/auth.store";
 
 const emptyForm = {
   currentPassword: "",
@@ -32,6 +33,7 @@ const emptyForm = {
 };
 
 export function AdminSecuritySettings() {
+  const role = useAuthStore((state) => state.role);
   const queryClient = useQueryClient();
   const [form, setForm] = useState(emptyForm);
   const mismatch = Boolean(
@@ -63,7 +65,8 @@ export function AdminSecuritySettings() {
             <ShieldCheck className="size-5 text-primary" /> Password & Security
           </CardTitle>
           <CardDescription>
-            Use a strong, unique password for your administrator account.
+            Use a strong, unique password for your{" "}
+            {role === "staff" ? "staff" : "administrator"} account.
           </CardDescription>
         </CardHeader>
         <CardContent>

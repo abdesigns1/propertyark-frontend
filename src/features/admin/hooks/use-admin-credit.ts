@@ -139,12 +139,13 @@ function giftHistoryItem(activity: AdminActivity): AdminCreditGiftHistoryItem {
   };
 }
 
-export function useAdminCreditSettings() {
+export function useAdminCreditSettings(enabled = true) {
   return useQuery({
     queryKey: settingsKey,
     queryFn: adminCreditService.getSettings,
     staleTime: 60_000,
     retry: 1,
+    enabled,
   });
 }
 

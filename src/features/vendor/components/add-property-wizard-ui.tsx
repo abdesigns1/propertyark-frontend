@@ -80,6 +80,7 @@ export function PropertyUploadBox({
   accept,
   multiple = true,
   icon: Icon = UploadCloud,
+  invalid = false,
   onFiles,
 }: {
   title: string;
@@ -87,6 +88,7 @@ export function PropertyUploadBox({
   accept: string;
   multiple?: boolean;
   icon?: LucideIcon;
+  invalid?: boolean;
   onFiles: (files: File[]) => void;
 }) {
   const input = useRef<HTMLInputElement>(null);
@@ -103,7 +105,10 @@ export function PropertyUploadBox({
         event.preventDefault();
         handleFiles(event.dataTransfer.files);
       }}
-      className="flex min-h-56 w-full flex-col items-center justify-center gap-3 rounded-xl border border-dashed border-primary/40 bg-primary/5 p-8 text-center transition-colors hover:bg-primary/10"
+      className={cn(
+        "flex min-h-56 w-full flex-col items-center justify-center gap-3 rounded-xl border border-dashed border-primary/40 bg-primary/5 p-8 text-center transition-colors hover:bg-primary/10",
+        invalid && "border-destructive",
+      )}
     >
       <span className="flex size-14 items-center justify-center rounded-full bg-primary/10 text-primary">
         <Icon className="size-7" />

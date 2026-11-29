@@ -5,11 +5,14 @@ import { useMemo, useState } from "react";
 import {
   BriefcaseBusiness,
   CalendarDays,
+  CheckCircle2,
   Eye,
   FileText,
+  RotateCcw,
   Search,
   Trash2,
 } from "lucide-react";
+import { toast } from "sonner";
 import { AdminStatCard } from "@/features/admin/components/admin-stat-card";
 import { AdminTablePagination } from "@/features/admin/components/admin-table-pagination";
 import { AdminWorkspace } from "@/features/admin/components/admin-workspace";
@@ -55,6 +58,11 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { useAdminProfessionalServices } from "@/features/professional-services/hooks/use-professional-services";
+import { ProfessionalServiceStatusBadge } from "@/features/professional-services/components/professional-service-status-badge";
+import {
+  useProfessionalServiceLocalStatus,
+  type ProfessionalServiceWorkflowStatus,
+} from "@/features/professional-services/hooks/use-professional-service-local-status";
 import {
   formatProfessionalServiceDate,
   PROFESSIONAL_SERVICE_OPTIONS,
@@ -73,15 +81,22 @@ export function AdminProfessionalServicesPage() {
   const [serviceType, setServiceType] = useState<
     "ALL" | ProfessionalServiceType
   >("ALL");
+  const [workflowStatus, setWorkflowStatus] = useState<
+    "ALL" | ProfessionalServiceWorkflowStatus
+  >("ALL");
   const [requestToDelete, setRequestToDelete] =
     useState<ProfessionalServiceRequest | null>(null);
   const query = useAdminProfessionalServices();
+  const { getEntry, setStatus } = useProfessionalServiceLocalStatus();
   const requests = useMemo(() => {
     const term = search.trim().toLocaleLowerCase();
     return [...(query.data ?? [])]
       .filter((request) => {
         const matchesService =
           serviceType === "ALL" || request.serviceType === serviceType;
+        const matchesStatus =
+          workflowStatus === "ALL" ||
+          getEntry(request.id).status === workflowStatus;
         const searchable = [
           request.phone,
           request.propertyReference,
@@ -93,13 +108,17 @@ export function AdminProfessionalServicesPage() {
           .filter(Boolean)
           .join(" ")
           .toLocaleLowerCase();
-        return matchesService && (!term || searchable.includes(term));
+        return (
+          matchesService &&
+          matchesStatus &&
+          (!term || searchable.includes(term))
+        );
       })
       .sort(
         (first, second) =>
           dateValue(second.createdAt) - dateValue(first.createdAt),
       );
-  }, [query.data, search, serviceType]);
+  }, [getEntry, query.data, search, serviceType, workflowStatus]);
   const totalPages = Math.max(1, Math.ceil(requests.length / PAGE_SIZE));
   const safePage = Math.min(page, totalPages);
   const visibleRequests = requests.slice(
@@ -129,7 +148,7 @@ export function AdminProfessionalServicesPage() {
                 {requests.length.toLocaleString("en-NG")} matching records
               </CardDescription>
             </div>
-            <div className="grid gap-3 sm:grid-cols-2 lg:col-span-2 lg:grid-cols-[minmax(260px,1fr)_220px]">
+            <div className="grid gap-3 sm:grid-cols-2 lg:col-span-2 lg:grid-cols-[minmax(260px,1fr)_220px_180px]">
               <InputGroup>
                 <InputGroupAddon>
                   <Search />
@@ -165,6 +184,26 @@ export function AdminProfessionalServicesPage() {
                   </SelectGroup>
                 </SelectContent>
               </Select>
+              <Select
+                value={workflowStatus}
+                onValueChange={(value) => {
+                  setWorkflowStatus(
+                    value as "ALL" | ProfessionalServiceWorkflowStatus,
+                  );
+                  setPage(1);
+                }}
+              >
+                <SelectTrigger className="w-full">
+                  <SelectValue placeholder="All statuses" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectGroup>
+                    <SelectItem value="ALL">All statuses</SelectItem>
+                    <SelectItem value="PENDING">Pending</SelectItem>
+                    <SelectItem value="COMPLETED">Completed</SelectItem>
+                  </SelectGroup>
+                </SelectContent>
+              </Select>
             </div>
           </CardHeader>
           <CardContent className="p-0">
@@ -192,7 +231,7 @@ export function AdminProfessionalServicesPage() {
               </Empty>
             ) : visibleRequests.length ? (
               <div className="overflow-x-auto">
-                <Table className="min-w-[1000px]">
+                <Table className="min-w-[1200px]">
                   <TableHeader className="bg-primary/5">
                     <TableRow>
                       <TableHead>Requester</TableHead>
@@ -201,68 +240,108 @@ export function AdminProfessionalServicesPage() {
                       <TableHead>Property reference</TableHead>
                       <TableHead>Documents</TableHead>
                       <TableHead>Submitted</TableHead>
+                      <TableHead>Status</TableHead>
                       <TableHead className="text-right">Actions</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
-                    {visibleRequests.map((request) => (
-                      <TableRow key={request.id}>
-                        <TableCell>
-                          <p className="font-medium">
-                            {request.requester.name ||
-                              request.phone ||
-                              "Unknown"}
-                          </p>
-                          <p className="text-xs text-muted-foreground">
-                            {request.requester.email ||
-                              request.phone ||
-                              "No contact"}
-                          </p>
-                        </TableCell>
-                        <TableCell>
-                          <Badge variant="secondary">
-                            {professionalServiceLabel(request.serviceType)}
-                          </Badge>
-                        </TableCell>
-                        <TableCell>
-                          {formatProfessionalServiceDate(
-                            request.consultationDate,
-                          )}
-                        </TableCell>
-                        <TableCell>
-                          {request.propertyReference || "Not provided"}
-                        </TableCell>
-                        <TableCell>
-                          {request.documents.length.toLocaleString("en-NG")}
-                        </TableCell>
-                        <TableCell>
-                          {formatProfessionalServiceDate(request.createdAt, {
-                            includeTime: true,
-                          })}
-                        </TableCell>
-                        <TableCell>
-                          <div className="flex justify-end gap-2">
-                            <Button variant="outline" size="sm" asChild>
-                              <Link
-                                href={`/admin/professional-services/${request.id}`}
+                    {visibleRequests.map((request) => {
+                      const workflow = getEntry(request.id);
+
+                      return (
+                        <TableRow key={request.id}>
+                          <TableCell>
+                            <p className="font-medium">
+                              {request.requester.name ||
+                                request.phone ||
+                                "Unknown"}
+                            </p>
+                            <p className="text-xs text-muted-foreground">
+                              {request.requester.email ||
+                                request.phone ||
+                                "No contact"}
+                            </p>
+                          </TableCell>
+                          <TableCell>
+                            <Badge variant="secondary">
+                              {professionalServiceLabel(request.serviceType)}
+                            </Badge>
+                          </TableCell>
+                          <TableCell>
+                            {formatProfessionalServiceDate(
+                              request.consultationDate,
+                            )}
+                          </TableCell>
+                          <TableCell>
+                            {request.propertyReference || "Not provided"}
+                          </TableCell>
+                          <TableCell>
+                            {request.documents.length.toLocaleString("en-NG")}
+                          </TableCell>
+                          <TableCell>
+                            {formatProfessionalServiceDate(request.createdAt, {
+                              includeTime: true,
+                            })}
+                          </TableCell>
+                          <TableCell>
+                            <ProfessionalServiceStatusBadge
+                              status={workflow.status}
+                            />
+                          </TableCell>
+                          <TableCell>
+                            <div className="flex justify-end gap-2">
+                              <Button
+                                type="button"
+                                variant={
+                                  workflow.status === "COMPLETED"
+                                    ? "outline"
+                                    : "default"
+                                }
+                                size="sm"
+                                onClick={() => {
+                                  const nextStatus =
+                                    workflow.status === "COMPLETED"
+                                      ? "PENDING"
+                                      : "COMPLETED";
+                                  setStatus(request.id, nextStatus);
+                                  toast.success(
+                                    nextStatus === "COMPLETED"
+                                      ? "Request marked as attended."
+                                      : "Request reopened as pending.",
+                                  );
+                                }}
                               >
-                                <Eye data-icon="inline-start" />
-                                View
-                              </Link>
-                            </Button>
-                            <Button
-                              type="button"
-                              variant="ghost"
-                              size="icon-sm"
-                              aria-label={`Delete ${professionalServiceLabel(request.serviceType)} request`}
-                              onClick={() => setRequestToDelete(request)}
-                            >
-                              <Trash2 />
-                            </Button>
-                          </div>
-                        </TableCell>
-                      </TableRow>
-                    ))}
+                                {workflow.status === "COMPLETED" ? (
+                                  <RotateCcw data-icon="inline-start" />
+                                ) : (
+                                  <CheckCircle2 data-icon="inline-start" />
+                                )}
+                                {workflow.status === "COMPLETED"
+                                  ? "Reopen"
+                                  : "Mark attended"}
+                              </Button>
+                              <Button variant="outline" size="sm" asChild>
+                                <Link
+                                  href={`/admin/professional-services/${request.id}`}
+                                >
+                                  <Eye data-icon="inline-start" />
+                                  View
+                                </Link>
+                              </Button>
+                              <Button
+                                type="button"
+                                variant="ghost"
+                                size="icon-sm"
+                                aria-label={`Delete ${professionalServiceLabel(request.serviceType)} request`}
+                                onClick={() => setRequestToDelete(request)}
+                              >
+                                <Trash2 />
+                              </Button>
+                            </div>
+                          </TableCell>
+                        </TableRow>
+                      );
+                    })}
                   </TableBody>
                 </Table>
               </div>

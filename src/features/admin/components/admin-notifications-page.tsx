@@ -25,6 +25,7 @@ import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { getApiErrorMessage } from "@/services/api-error";
 import type { AdminNotification } from "@/services/notification.service";
 import { cn } from "@/lib/utils";
+import { useAuthStore } from "@/store/auth.store";
 
 const notificationTabs = [
   { value: "ALL", label: "All Notifications" },
@@ -35,6 +36,7 @@ const notificationTabs = [
 
 export function AdminNotificationsPage() {
   const [category, setCategory] = useState("ALL");
+  const role = useAuthStore((state) => state.role);
   const notificationsQuery = useAdminNotifications();
   const { kycPending, propertyPending, supportUnread } =
     useAdminNotificationIndicators();
@@ -199,6 +201,7 @@ export function AdminNotificationsPage() {
             unread={unread}
             critical={derivedCritical}
             read={Math.max(0, total - unread)}
+            canSendNotifications={role === "admin"}
           />
         </div>
       </main>

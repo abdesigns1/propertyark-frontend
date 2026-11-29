@@ -236,17 +236,22 @@ function editFormValues(property: PropertyApiItem): AddPropertyFormValues {
 export function AddPropertyWizard({
   initialDraftId,
   initialPropertyId,
+  onBehalfOfVendorId = null,
+  workspaceHref = "/vendor/dashboard",
 }: {
   initialDraftId: string | null;
   initialPropertyId: string | null;
+  onBehalfOfVendorId?: string | null;
+  workspaceHref?: string;
 }) {
   const router = useRouter();
   const queryClient = useQueryClient();
   const accountKey = useAccountKey();
-  const vendorProperties = useVendorProperties();
+  const isManagedSubmission = Boolean(onBehalfOfVendorId);
+  const vendorProperties = useVendorProperties(!isManagedSubmission);
   const isEditing = Boolean(initialPropertyId);
-  const creditRules = useCreditRules(!isEditing);
-  const creditInfo = useCreditInfo(!isEditing);
+  const creditRules = useCreditRules(!isEditing && !isManagedSubmission);
+  const creditInfo = useCreditInfo(!isEditing && !isManagedSubmission);
   const [step, setStep] = useState(0);
   const [values, setValues] = useState<AddPropertyFormValues>(
     INITIAL_PROPERTY_VALUES,
@@ -295,12 +300,15 @@ export function AddPropertyWizard({
     null;
   const availablePoints = creditInfo.data?.balance ?? null;
   const creditDetailsLoading =
-    !isEditing && (creditRules.isLoading || creditInfo.isLoading);
+    !isEditing &&
+    !isManagedSubmission &&
+    (creditRules.isLoading || creditInfo.isLoading);
   const hasEnoughPoints =
     propertyCreationCost !== null &&
     availablePoints !== null &&
     availablePoints >= propertyCreationCost;
   const creditDetailsUnavailable =
+    !isManagedSubmission &&
     !creditDetailsLoading &&
     (propertyCreationCost === null || availablePoints === null);
   const pointsNeeded =
@@ -395,6 +403,31 @@ export function AddPropertyWizard({
   }, [initialDraftId, router]);
   useEffect(() => {
     if (!initialPropertyId || editInitialized.current) return;
+    if (isManagedSubmission) {
+      editInitialized.current = true;
+      void (async () => {
+        try {
+          const property = await propertyService.getById(initialPropertyId);
+          setValues(editFormValues(property));
+          setErrors({});
+          const media = property.media?.length
+            ? property.media
+            : await propertyService.getMedia(property.id);
+          setExistingMedia(sortPropertyMediaPrimaryFirst(media));
+        } catch (error) {
+          editInitialized.current = false;
+          toast.error(
+            getApiErrorMessage(
+              error,
+              "The property could not be loaded for editing.",
+            ),
+          );
+        } finally {
+          setEditDetailsLoading(false);
+        }
+      })();
+      return;
+    }
     const property = vendorProperties.data?.properties.find(
       (item) => item.id === initialPropertyId,
     );
@@ -431,6 +464,7 @@ export function AddPropertyWizard({
     })();
   }, [
     initialPropertyId,
+    isManagedSubmission,
     router,
     vendorProperties.data,
     vendorProperties.isLoading,
@@ -585,6 +619,21 @@ export function AddPropertyWizard({
     setAmenityInput("");
   };
 
+  const hasPropertyImage =
+    photos.length > 0 || existingMedia.some((item) => item.type === "IMAGE");
+
+  const requirePropertyImage = () => {
+    if (hasPropertyImage) return true;
+
+    setErrors((current) => ({
+      ...current,
+      photos: "Upload at least one property photo before submitting.",
+    }));
+    setStep(2);
+    toast.error("Add at least one property photo before submitting.");
+    return false;
+  };
+
   const validateStep = (index: number) => {
     const next: Record<string, string> = {};
     if (index === 0) {
@@ -641,11 +690,7 @@ export function AddPropertyWizard({
       )
         next.bathrooms = "Enter the number of bathrooms.";
     }
-    if (
-      index === 2 &&
-      photos.length === 0 &&
-      !existingMedia.some((item) => item.type === "IMAGE")
-    )
+    if (index === 2 && !hasPropertyImage)
       next.photos = "Upload at least one property photo.";
     setErrors(next);
     if (Object.keys(next).length) {
@@ -696,6 +741,9 @@ export function AddPropertyWizard({
           Math.max(0, MAX_PROPERTY_PHOTOS - savedPhotoCount - current.length),
         ),
       ]);
+      if (accepted.length > 0) {
+        setErrors((current) => ({ ...current, photos: "" }));
+      }
     } else {
       setVideos((current) => [...current, ...valid].slice(0, 5));
     }
@@ -985,6 +1033,8 @@ export function AddPropertyWizard({
     );
   };
   const submit = async () => {
+    if (!requirePropertyImage()) return;
+
     if (!validateStep(3)) {
       setStep(3);
       return;
@@ -1055,6 +1105,12 @@ export function AddPropertyWizard({
     Object.entries(propertyFields).forEach(([key, value]) =>
       form.append(key, value),
     );
+    if (onBehalfOfVendorId && !isEditing) {
+      form.append("vendorId", onBehalfOfVendorId);
+      // Keep the legacy field during the backend rollout. Older API builds
+      // used `staffId` to carry the selected vendor ID.
+      form.append("staffId", onBehalfOfVendorId);
+    }
 
     if (isEditing) {
       // Keep edit media in the PATCH request instead of calling the backend's
@@ -1120,6 +1176,8 @@ export function AddPropertyWizard({
   };
 
   const requestSubmission = () => {
+    if (!requirePropertyImage()) return;
+
     if (!validateStep(3)) {
       setStep(3);
       return;
@@ -1129,7 +1187,7 @@ export function AddPropertyWizard({
       toast.error("Accept the listing declaration before submitting.");
       return;
     }
-    if (isEditing) {
+    if (isEditing || isManagedSubmission) {
       void submit();
       return;
     }
@@ -1156,10 +1214,10 @@ export function AddPropertyWizard({
         </div>
         <div className="flex flex-wrap justify-center gap-3">
           <Button variant="outline" asChild>
-            <Link href="/vendor/dashboard">Go Home</Link>
+            <Link href={workspaceHref}>Go Home</Link>
           </Button>
           <Button asChild>
-            <Link href="/vendor/dashboard#properties">View My Properties</Link>
+            <Link href={workspaceHref}>View Properties</Link>
           </Button>
         </div>
       </section>
@@ -1870,16 +1928,17 @@ export function AddPropertyWizard({
       {step === 2 && (
         <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_400px]">
           <div className="flex flex-col gap-6">
-            <PropertyUploadBox
-              title="Upload Property Images"
-              description={`Upload up to ${MAX_PROPERTY_PHOTOS} high-resolution JPG or PNG photos, with a maximum of 3 MB each. The first photo becomes the cover.`}
-              accept="image/jpeg,image/png"
-              icon={ImagePlus}
-              onFiles={(files) => addMedia("photos", files)}
-            />
-            {errors.photos && (
-              <p className="text-sm text-destructive">{errors.photos}</p>
-            )}
+            <Field data-invalid={Boolean(errors.photos)}>
+              <PropertyUploadBox
+                title="Upload Property Images (Required)"
+                description={`At least one image is required. Upload up to ${MAX_PROPERTY_PHOTOS} high-resolution JPG or PNG photos, with a maximum of 3 MB each. The first photo becomes the cover.`}
+                accept="image/jpeg,image/png"
+                icon={ImagePlus}
+                invalid={Boolean(errors.photos)}
+                onFiles={(files) => addMedia("photos", files)}
+              />
+              <FieldError>{errors.photos}</FieldError>
+            </Field>
             <PropertyUploadBox
               title="Upload Property Video"
               description="Optional MP4 walkthrough videos, up to 10 MB each."
@@ -2517,7 +2576,7 @@ export function AddPropertyWizard({
       <Separator />
       <footer className="flex flex-col-reverse gap-3 sm:flex-row sm:items-center">
         <Button variant="ghost" asChild>
-          <Link href="/vendor/dashboard">Cancel</Link>
+          <Link href={workspaceHref}>Cancel</Link>
         </Button>
         <div className="flex flex-1 justify-end gap-3">
           {step > 0 && (
@@ -2530,7 +2589,7 @@ export function AddPropertyWizard({
               Previous
             </Button>
           )}
-          {!isEditing && (
+          {!isEditing && !isManagedSubmission && (
             <Button type="button" variant="outline" onClick={saveDraft}>
               Save Draft
             </Button>

@@ -11,8 +11,12 @@ import { PropertySearchForm } from "@/components/shared/property-search-form";
 import { CONTAINER, cn } from "@/lib/utils";
 import { HomepageAnnouncementMarquee } from "@/components/shared/site-announcement";
 import { WhatsAppChatBubble } from "@/components/shared/whatsapp-chat-bubble";
-import { HomepageSeoIntro } from "@/components/marketing/homepage-seo-intro";
 import { HomepageVideoGuides } from "@/components/marketing/homepage-video-guides";
+import { HomepageBlogPosts } from "@/components/marketing/homepage-blog-posts";
+import {
+  blogPostSummary,
+  getPublishedBlogPosts,
+} from "@/features/blog/server/blog-content";
 import { createPageMetadata } from "@/lib/seo";
 
 export const metadata: Metadata = createPageMetadata({
@@ -22,7 +26,11 @@ export const metadata: Metadata = createPageMetadata({
   path: "/",
 });
 
-export default function HomePage() {
+export default async function HomePage() {
+  const latestBlogPosts = (await getPublishedBlogPosts())
+    .slice(0, 5)
+    .map(blogPostSummary);
+
   return (
     <>
       <Hero />
@@ -41,6 +49,7 @@ export default function HomePage() {
       <FeaturedProperties />
       <PopularCities />
       <JourneySteps />
+      <HomepageBlogPosts posts={latestBlogPosts} />
       <HomepageVideoGuides />
       <CtaBanner />
       {/* <TrustStats /> */}

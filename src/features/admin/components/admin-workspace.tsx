@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect } from "react";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { AdminDashboardHeader } from "@/features/admin/components/admin-dashboard-header";
 import { AdminSidebar } from "@/features/admin/components/admin-sidebar";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -9,6 +9,10 @@ import { useAuthStore } from "@/store/auth.store";
 import { useSidebarCollapse } from "@/hooks/use-sidebar-collapse";
 import { useAuthSessionReady } from "@/hooks/use-auth-session-ready";
 import { cn } from "@/lib/utils";
+import {
+  canAccessAdminPath,
+  getAdminLandingPath,
+} from "@/features/admin/lib/admin-access";
 
 export function AdminWorkspace({
   children,
@@ -18,6 +22,7 @@ export function AdminWorkspace({
   contained?: boolean;
 }) {
   const router = useRouter();
+  const pathname = usePathname();
   const ready = useAuthSessionReady();
   const isAuthenticated = useAuthStore((state) => state.isAuthenticated);
   const accessToken = useAuthStore((state) => state.accessToken);
@@ -26,15 +31,21 @@ export function AdminWorkspace({
     isAuthenticated &&
     Boolean(accessToken) &&
     (role === "admin" || role === "staff");
+  const hasPageAccess = hasAdminAccess && canAccessAdminPath(role, pathname);
   const [collapsed, setCollapsed] = useSidebarCollapse(
     "propertyark-admin-sidebar-collapsed",
   );
 
   useEffect(() => {
-    if (ready && !hasAdminAccess) router.replace("/admin/login");
-  }, [hasAdminAccess, ready, router]);
+    if (!ready) return;
+    if (!hasAdminAccess) {
+      router.replace("/admin/login");
+      return;
+    }
+    if (!hasPageAccess) router.replace(getAdminLandingPath(role));
+  }, [hasAdminAccess, hasPageAccess, ready, role, router]);
 
-  if (!ready || !hasAdminAccess) {
+  if (!ready || !hasPageAccess) {
     return (
       <main className="mx-auto flex min-h-screen max-w-7xl flex-col gap-5 px-6 py-10">
         <Skeleton className="h-16 w-full" />

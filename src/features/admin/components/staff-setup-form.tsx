@@ -32,15 +32,7 @@ import {
   staffSetupSchema,
   type StaffSetupValues,
 } from "@/features/admin/validation/admin.schema";
-
-const departments = [
-  "IT & Systems Security",
-  "Property Management",
-  "Finance",
-  "Customer Experience",
-  "Legal & Compliance",
-  "Sales & Marketing",
-];
+import { STAFF_DEPARTMENTS } from "@/features/admin/lib/staff-options";
 
 export function StaffSetupForm() {
   const [visible, setVisible] = useState(false);
@@ -130,7 +122,7 @@ export function StaffSetupForm() {
                       </SelectTrigger>
                       <SelectContent>
                         <SelectGroup>
-                          {departments.map((department) => (
+                          {STAFF_DEPARTMENTS.map((department) => (
                             <SelectItem key={department} value={department}>
                               {department}
                             </SelectItem>

@@ -688,6 +688,13 @@ export const propertyService = {
       return recoverPersistedProperty(error);
     }
   },
+  reassignVendor: async (propertyId: string, vendorId: string) => {
+    const { data } = await api.patch<unknown>(
+      `/properties/${encodeURIComponent(propertyId)}/vendor`,
+      { vendorId },
+    );
+    return unwrapProperty(data);
+  },
   remove: async (propertyId: string) => {
     if (propertyId.startsWith("draft:")) {
       const { deletePropertyDraft } =

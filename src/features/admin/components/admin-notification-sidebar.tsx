@@ -16,11 +16,13 @@ export function AdminNotificationSidebar({
   unread,
   read,
   critical,
+  canSendNotifications,
 }: {
   total: number;
   unread: number;
   read: number;
   critical: number;
+  canSendNotifications: boolean;
 }) {
   return (
     <aside className="flex flex-col gap-6 xl:sticky xl:top-24 xl:self-start">
@@ -35,26 +37,28 @@ export function AdminNotificationSidebar({
           <SummaryMetric label="Critical" value={critical} tone="critical" />
         </CardContent>
       </Card>
-      <Card className="border-primary/20 bg-primary/5">
-        <CardHeader>
-          <div className="grid size-11 place-items-center rounded-full bg-primary text-primary-foreground">
-            <UsersRound className="size-5" aria-hidden />
-          </div>
-          <CardTitle>Notify your audience</CardTitle>
-          <CardDescription>
-            Send an in-app or email announcement to all users, vendors, or
-            selected recipients.
-          </CardDescription>
-        </CardHeader>
-        <CardFooter>
-          <Button className="w-full" asChild>
-            <Link href="/admin/settings/notifications">
-              <Send data-icon="inline-start" />
-              Send notification
-            </Link>
-          </Button>
-        </CardFooter>
-      </Card>
+      {canSendNotifications && (
+        <Card className="border-primary/20 bg-primary/5">
+          <CardHeader>
+            <div className="grid size-11 place-items-center rounded-full bg-primary text-primary-foreground">
+              <UsersRound className="size-5" aria-hidden />
+            </div>
+            <CardTitle>Notify your audience</CardTitle>
+            <CardDescription>
+              Send an in-app or email announcement to all users, vendors, or
+              selected recipients.
+            </CardDescription>
+          </CardHeader>
+          <CardFooter>
+            <Button className="w-full" asChild>
+              <Link href="/admin/settings/notifications">
+                <Send data-icon="inline-start" />
+                Send notification
+              </Link>
+            </Button>
+          </CardFooter>
+        </Card>
+      )}
     </aside>
   );
 }

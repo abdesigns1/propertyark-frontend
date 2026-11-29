@@ -7,14 +7,17 @@ import {
   ArrowLeft,
   BriefcaseBusiness,
   CalendarDays,
+  CheckCircle2,
   Download,
   FileText,
   Mail,
   MapPin,
   Phone,
+  RotateCcw,
   Trash2,
   UserRound,
 } from "lucide-react";
+import { toast } from "sonner";
 import { AdminWorkspace } from "@/features/admin/components/admin-workspace";
 import { ProfessionalServiceDeleteDialog } from "@/features/admin/components/professional-service-delete-dialog";
 import { Badge } from "@/components/ui/badge";
@@ -37,6 +40,8 @@ import {
 import { Separator } from "@/components/ui/separator";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useAdminProfessionalService } from "@/features/professional-services/hooks/use-professional-services";
+import { ProfessionalServiceStatusBadge } from "@/features/professional-services/components/professional-service-status-badge";
+import { useProfessionalServiceLocalStatus } from "@/features/professional-services/hooks/use-professional-service-local-status";
 import {
   formatProfessionalServiceDate,
   professionalServiceLabel,
@@ -51,6 +56,8 @@ export function AdminProfessionalServiceDetailsPage({
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
   const query = useAdminProfessionalService(requestId);
   const request = query.data;
+  const { getEntry, setStatus } = useProfessionalServiceLocalStatus();
+  const workflow = getEntry(requestId);
 
   return (
     <AdminWorkspace>
@@ -92,6 +99,7 @@ export function AdminProfessionalServiceDetailsPage({
                   <Badge variant="secondary">
                     {professionalServiceLabel(request.serviceType)}
                   </Badge>
+                  <ProfessionalServiceStatusBadge status={workflow.status} />
                 </div>
                 <p className="mt-2 text-muted-foreground">
                   Submitted{" "}
@@ -100,14 +108,41 @@ export function AdminProfessionalServiceDetailsPage({
                   })}
                 </p>
               </div>
-              <Button
-                type="button"
-                variant="destructive"
-                onClick={() => setDeleteDialogOpen(true)}
-              >
-                <Trash2 data-icon="inline-start" />
-                Delete request
-              </Button>
+              <div className="flex flex-wrap gap-2">
+                <Button
+                  type="button"
+                  variant={
+                    workflow.status === "COMPLETED" ? "outline" : "default"
+                  }
+                  onClick={() => {
+                    const nextStatus =
+                      workflow.status === "COMPLETED" ? "PENDING" : "COMPLETED";
+                    setStatus(request.id, nextStatus);
+                    toast.success(
+                      nextStatus === "COMPLETED"
+                        ? "Request marked as attended."
+                        : "Request reopened as pending.",
+                    );
+                  }}
+                >
+                  {workflow.status === "COMPLETED" ? (
+                    <RotateCcw data-icon="inline-start" />
+                  ) : (
+                    <CheckCircle2 data-icon="inline-start" />
+                  )}
+                  {workflow.status === "COMPLETED"
+                    ? "Reopen request"
+                    : "Mark as attended"}
+                </Button>
+                <Button
+                  type="button"
+                  variant="destructive"
+                  onClick={() => setDeleteDialogOpen(true)}
+                >
+                  <Trash2 data-icon="inline-start" />
+                  Delete request
+                </Button>
+              </div>
             </header>
 
             <div className="mt-8 grid gap-6 lg:grid-cols-[minmax(0,1.5fr)_360px]">
@@ -193,6 +228,23 @@ export function AdminProfessionalServiceDetailsPage({
                     <CardTitle>Request details</CardTitle>
                   </CardHeader>
                   <CardContent className="flex flex-col gap-4">
+                    <DetailItem
+                      icon={CheckCircle2}
+                      label="Workflow status"
+                      value={
+                        workflow.status === "COMPLETED"
+                          ? `Completed${
+                              workflow.completedAt
+                                ? ` on ${formatProfessionalServiceDate(
+                                    workflow.completedAt,
+                                    { includeTime: true },
+                                  )}`
+                                : ""
+                            }`
+                          : "Pending attention"
+                      }
+                    />
+                    <Separator />
                     <DetailItem
                       icon={CalendarDays}
                       label="Preferred consultation"

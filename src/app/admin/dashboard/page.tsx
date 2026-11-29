@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
-import { AdminDashboardHome } from "@/features/admin/components/admin-dashboard-home";
+import { AdminDashboardRoute } from "@/features/admin/components/admin-dashboard-route";
 
 export const metadata: Metadata = { title: "Admin Dashboard | PropertyArk" };
 
 export default function AdminDashboardPage() {
-  return <AdminDashboardHome />;
+  return <AdminDashboardRoute />;
 }

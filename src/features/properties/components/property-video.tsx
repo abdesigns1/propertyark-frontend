@@ -40,6 +40,7 @@ export function PropertyVideo({ thumbnailSrc, videoUrl }: PropertyVideoProps) {
               src={thumbnailSrc}
               alt="Video preview"
               fill
+              unoptimized
               sizes="(max-width: 1023px) 100vw, 66vw"
               onError={(event) =>
                 showPropertyImageFallback(event.currentTarget)

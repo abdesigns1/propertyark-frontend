@@ -263,6 +263,7 @@ function PropertyImageLightboxContent({
               `Property image ${index + 1} of ${filteredImages.length}`
             }
             fill
+            unoptimized
             onError={(event) => showPropertyImageFallback(event.currentTarget)}
             className="object-contain transition-transform duration-200 ease-out"
             style={{ transform: `scale(${zoom})` }}
@@ -308,6 +309,7 @@ function PropertyImageLightboxContent({
                 src={image.url}
                 alt=""
                 fill
+                unoptimized
                 sizes="80px"
                 onError={(event) =>
                   showPropertyImageFallback(event.currentTarget)

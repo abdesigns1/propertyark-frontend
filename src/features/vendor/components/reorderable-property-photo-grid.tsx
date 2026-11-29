@@ -160,7 +160,7 @@ export function ReorderablePropertyPhotoGrid({
             alt={photo.alt}
             fill
             sizes={index === 0 ? "800px" : "400px"}
-            unoptimized={photo.unoptimized}
+            unoptimized
             className="object-cover"
           />
 

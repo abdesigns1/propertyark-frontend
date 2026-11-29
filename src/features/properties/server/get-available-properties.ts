@@ -8,6 +8,7 @@ import { normalizePropertyResponse } from "@/features/properties/utils/normalize
 import type { Property } from "@/features/properties/types";
 
 const RETRY_DELAYS_MS = [0, 1_000, 2_000] as const;
+const PUBLIC_PROPERTY_CACHE_SECONDS = 5 * 60;
 
 export interface AvailablePropertyServerFilters {
   listingType?: string;
@@ -35,7 +36,10 @@ async function fetchWithRetry(url: URL) {
 
     try {
       const response = await fetch(url, {
-        cache: "no-store",
+        next: {
+          revalidate: PUBLIC_PROPERTY_CACHE_SECONDS,
+          tags: ["public-property-catalogue"],
+        },
         signal: AbortSignal.timeout(30_000),
       });
       // Retry transient hosted-service failures; validation and authorization

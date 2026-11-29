@@ -637,6 +637,7 @@ function InspectionCard({
           src={image}
           alt=""
           fill
+          unoptimized
           sizes="(max-width: 768px) 100vw, 480px"
           className="object-cover"
         />
@@ -1168,6 +1169,7 @@ function InspectionDetailsSheet({
               src={image}
               alt=""
               fill
+              unoptimized
               sizes="520px"
               className="object-cover"
             />

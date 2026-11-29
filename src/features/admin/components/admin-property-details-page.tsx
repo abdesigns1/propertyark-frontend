@@ -553,6 +553,7 @@ function PropertyMedia({
                     )}
                     alt={`${selectedImage + 1} of ${images.length} for the property`}
                     fill
+                    unoptimized
                     priority
                     onError={(event) =>
                       showPropertyImageFallback(event.currentTarget)
@@ -589,6 +590,7 @@ function PropertyMedia({
                     src={normalizePropertyMediaUrl(image.url)}
                     alt={`Select property image ${index + 1}`}
                     fill
+                    unoptimized
                     onError={(event) =>
                       showPropertyImageFallback(event.currentTarget)
                     }

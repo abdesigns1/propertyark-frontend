@@ -69,6 +69,7 @@ export function VendorPropertyThumbnail({
       src={draftImageUrl ?? propertyImage(propertyWithMedia)}
       alt=""
       fill
+      unoptimized
       onError={(event) => showPropertyImageFallback(event.currentTarget)}
       sizes={sizes}
       className={className}

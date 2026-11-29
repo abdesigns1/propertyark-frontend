@@ -62,6 +62,7 @@ export function TransactionDetails({
               alt={transaction.property.name}
               width={84}
               height={84}
+              unoptimized
               className="size-20 rounded-lg object-cover"
             />
             <div className="min-w-0">

@@ -846,7 +846,10 @@ function PropertiesTable({
                   </TableCell>
                   <TableCell className="pr-5 text-right">
                     <Button size="sm" asChild>
-                      <Link href={`/admin/properties/${property.id}`}>
+                      <Link
+                        href={`/admin/properties/${property.id}`}
+                        prefetch={false}
+                      >
                         {pending ? "Review" : "View"}
                       </Link>
                     </Button>

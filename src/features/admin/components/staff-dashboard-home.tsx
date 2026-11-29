@@ -108,6 +108,7 @@ function PendingPropertyItem({ property }: { property: AdminManagedProperty }) {
   return (
     <Link
       href={`/admin/properties/${property.id}`}
+      prefetch={false}
       className="flex items-center justify-between gap-4 rounded-lg border p-3 transition-colors hover:bg-muted/50"
     >
       <div className="min-w-0">

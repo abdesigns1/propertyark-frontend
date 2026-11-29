@@ -24,6 +24,7 @@ export function SavedPropertyCard({ property }: { property: Property }) {
           src={property.images[0]}
           alt={property.title}
           fill
+          unoptimized
           sizes="(max-width: 768px) 100vw, 32vw"
           className="object-cover"
         />
@@ -45,6 +46,7 @@ export function SavedPropertyCard({ property }: { property: Property }) {
         <div className="pr-12">
           <Link
             href={`/properties/${property.id}`}
+            prefetch={false}
             className="line-clamp-1 text-lg font-semibold text-primary hover:text-primary-hover"
           >
             {property.title}
@@ -87,10 +89,14 @@ export function SavedPropertyCard({ property }: { property: Property }) {
               className="border-secondary text-secondary hover:bg-secondary/10 hover:text-secondary"
               asChild
             >
-              <Link href={`/properties/${property.id}`}>View Detail</Link>
+              <Link href={`/properties/${property.id}`} prefetch={false}>
+                View Detail
+              </Link>
             </Button>
             <Button asChild>
-              <Link href={`/properties/${property.id}`}>Book Inspection</Link>
+              <Link href={`/properties/${property.id}`} prefetch={false}>
+                Book Inspection
+              </Link>
             </Button>
           </div>
         </div>

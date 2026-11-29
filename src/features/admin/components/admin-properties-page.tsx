@@ -583,6 +583,7 @@ function PropertyRow({
         <div className="flex min-w-0 items-center gap-3">
           <Link
             href={`/admin/properties/${property.id}`}
+            prefetch={false}
             aria-label={`View details for ${property.name}`}
             className="relative size-14 shrink-0 overflow-hidden rounded-lg outline-none ring-offset-background transition-shadow hover:ring-2 hover:ring-primary/40 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
           >
@@ -650,14 +651,19 @@ function PropertyRow({
             </Button>
           )}
           <Button variant="outline" size="sm" asChild>
-            <Link href={`/admin/properties/${property.id}`}>
+            <Link href={`/admin/properties/${property.id}`} prefetch={false}>
               <Eye data-icon="inline-start" />
               View Details
             </Link>
           </Button>
           {canManagePlacement && (
             <Button variant="outline" size="sm" asChild>
-              <Link href={`/admin/properties/${property.id}/edit`}>Edit</Link>
+              <Link
+                href={`/admin/properties/${property.id}/edit`}
+                prefetch={false}
+              >
+                Edit
+              </Link>
             </Button>
           )}
           {canManagePlacement && (

@@ -266,7 +266,10 @@ function PropertySummary({ booking }: { booking: ShortletBooking }) {
         <CardTitle>Shortlet Property</CardTitle>
         {booking.propertyId !== "unknown-property" && (
           <Button variant="link" asChild>
-            <Link href={`/admin/properties/${booking.propertyId}`}>
+            <Link
+              href={`/admin/properties/${booking.propertyId}`}
+              prefetch={false}
+            >
               View Listing
             </Link>
           </Button>

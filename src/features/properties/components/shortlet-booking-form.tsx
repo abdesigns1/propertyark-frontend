@@ -369,6 +369,7 @@ export function ShortletBookingForm({
                 src={property.images[0]}
                 alt=""
                 fill
+                unoptimized
                 sizes="96px"
                 onError={(event) =>
                   showPropertyImageFallback(event.currentTarget)

@@ -4,6 +4,8 @@ import path from "node:path";
 const PDF_FILE_NAME = "PropertyArk-Photo-Video-Checklist.pdf";
 const PDF_FILE_PATH = path.join(process.cwd(), "public", PDF_FILE_NAME);
 
+export const dynamic = "force-static";
+
 export async function GET() {
   try {
     const pdf = await readFile(PDF_FILE_PATH);

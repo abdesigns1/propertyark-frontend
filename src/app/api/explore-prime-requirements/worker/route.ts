@@ -9,6 +9,8 @@ const WORKER_FILE_PATH = path.join(
   "pdf.worker.min.mjs",
 );
 
+export const dynamic = "force-static";
+
 export async function GET() {
   try {
     const worker = await readFile(WORKER_FILE_PATH);

@@ -20,7 +20,9 @@ import {
 } from "@/components/ui/dialog";
 import { PdfDocumentPreview } from "@/features/vendor/components/pdf-document-preview";
 
-const REQUIREMENTS_PDF_URL = "/api/explore-prime-requirements";
+// The checklist already lives in `public`, so serve it directly from the CDN
+// instead of invoking a Vercel function for every preview or download.
+const REQUIREMENTS_PDF_URL = "/PropertyArk-Photo-Video-Checklist.pdf";
 const REQUIREMENTS_PDF_NAME = "PropertyArk-Photo-Video-Checklist.pdf";
 
 export function ExplorePrimeCard() {

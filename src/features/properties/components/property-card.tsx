@@ -118,6 +118,7 @@ export function PropertyCard({
         >
           <Link
             href={`/properties/${id}`}
+            prefetch={false}
             className="relative block size-full"
             aria-label={`View ${title} details from image ${activeImageIndex + 1} of ${carouselImages.length}`}
             onClick={handleImageClick}
@@ -192,6 +193,7 @@ export function PropertyCard({
       <div className="p-4">
         <Link
           href={`/properties/${id}`}
+          prefetch={false}
           className="line-clamp-1 text-base font-semibold text-foreground transition-colors hover:text-primary-hover"
         >
           {title}
@@ -248,7 +250,9 @@ export function PropertyCard({
             size="sm"
             className="rounded-4 border border-white bg-white p-5 text-primary-hover hover:bg-primary/5 hover:text-primary-hover"
           >
-            <Link href={`/properties/${id}`}>View Details</Link>
+            <Link href={`/properties/${id}`} prefetch={false}>
+              View Details
+            </Link>
           </Button>
         </div>
       </div>
@@ -263,6 +267,7 @@ function PropertyCarouselImage({ src, alt }: { src: string; alt: string }) {
       src={failed ? PROPERTY_IMAGE_FALLBACK : src}
       alt={alt}
       fill
+      unoptimized
       sizes="(max-width: 640px) calc(100vw - 3rem), (max-width: 1279px) 50vw, 320px"
       className="object-cover transition-transform duration-300 group-hover:scale-105"
       onError={() => setFailed(true)}

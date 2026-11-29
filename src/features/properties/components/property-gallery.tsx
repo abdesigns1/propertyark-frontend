@@ -81,6 +81,7 @@ export function PropertyGallery({
               src={main.url}
               alt={main.name || "Property main view"}
               fill
+              unoptimized
               sizes="(max-width: 1023px) 100vw, 58vw"
               onError={(event) =>
                 showPropertyImageFallback(event.currentTarget)
@@ -115,6 +116,7 @@ export function PropertyGallery({
                     src={image.url}
                     alt={image.name || `Property view ${i + 2}`}
                     fill
+                    unoptimized
                     sizes="(max-width: 1023px) 50vw, 21vw"
                     onError={(event) =>
                       showPropertyImageFallback(event.currentTarget)
@@ -200,6 +202,7 @@ function GalleryCategoryButton({
           src={image.url}
           alt=""
           fill
+          unoptimized
           sizes="128px"
           onError={(event) => showPropertyImageFallback(event.currentTarget)}
           className="object-cover"

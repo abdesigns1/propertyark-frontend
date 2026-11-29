@@ -278,6 +278,7 @@ function VendorHighlights({
                   src={topProperty.images[0]}
                   alt={topProperty.title}
                   fill
+                  unoptimized
                   sizes="96px"
                   className="object-cover"
                 />
@@ -315,10 +316,7 @@ function VendorProperties({
   const totalPages = Math.max(1, Math.ceil(properties.length / pageSize));
   const currentPage = Math.min(page, totalPages);
   const firstEntry = (currentPage - 1) * pageSize;
-  const visibleProperties = properties.slice(
-    firstEntry,
-    firstEntry + pageSize,
-  );
+  const visibleProperties = properties.slice(firstEntry, firstEntry + pageSize);
 
   if (propertiesLoading) return <Skeleton className="h-96 w-full" />;
 
@@ -345,6 +343,7 @@ function VendorProperties({
                 src={property.images[0]}
                 alt={property.title}
                 fill
+                unoptimized
                 sizes="(max-width: 768px) 100vw, 360px"
                 className="object-cover"
               />
@@ -359,7 +358,9 @@ function VendorProperties({
                   {formatAdminNaira(property.price)}
                 </p>
                 <Button variant="outline" size="sm" asChild>
-                  <Link href={`/properties/${property.id}`}>View Property</Link>
+                  <Link href={`/properties/${property.id}`} prefetch={false}>
+                    View Property
+                  </Link>
                 </Button>
               </div>
             </CardContent>

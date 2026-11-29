@@ -560,6 +560,7 @@ export function MarketInsightsDashboard() {
                     <Link
                       key={property.id}
                       href={`/properties/${property.id}`}
+                      prefetch={false}
                       className="group flex items-center justify-between gap-4 rounded-lg px-3 py-3 transition-colors hover:bg-muted"
                     >
                       <div className="min-w-0">

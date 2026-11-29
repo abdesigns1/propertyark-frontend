@@ -56,6 +56,7 @@ const components: Components = {
           src={src}
           alt={alt}
           fill
+          unoptimized
           sizes="(min-width: 1024px) 768px, 100vw"
           className="object-cover"
         />

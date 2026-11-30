@@ -85,6 +85,7 @@ import { propertyService } from "@/services/property.service";
 import { parsePropertyLandmarks } from "@/features/properties/utils/property-landmarks";
 import { PropertyListingDate } from "@/features/properties/components/property-listing-date";
 import { getPropertyListedAt } from "@/features/properties/utils/property-listing-date";
+import { getAmenityIcon } from "@/features/properties/utils/amenity-icons";
 import { PdfDocumentPreview } from "@/features/vendor/components/pdf-document-preview";
 
 export function AdminPropertyDetailsPage({
@@ -1232,12 +1233,21 @@ function PropertyFacts({ property }: { property: PropertyApiItem }) {
             <p className="mb-3 text-sm font-semibold">
               Features &amp; Amenities
             </p>
-            <div className="flex flex-wrap gap-2">
-              {property.amenities?.map((amenity) => (
-                <Badge key={amenity} variant="secondary">
-                  {amenity}
-                </Badge>
-              ))}
+            <div className="flex min-w-0 flex-wrap gap-2">
+              {property.amenities?.map((amenity) => {
+                const AmenityIcon = getAmenityIcon(amenity);
+
+                return (
+                  <Badge
+                    key={amenity}
+                    variant="default"
+                    className="h-auto max-w-full shrink items-start justify-start gap-2 rounded-lg px-3 py-2 text-left leading-relaxed whitespace-normal [overflow-wrap:anywhere]"
+                  >
+                    <AmenityIcon aria-hidden="true" />
+                    <span className="min-w-0 flex-1">{amenity}</span>
+                  </Badge>
+                );
+              })}
             </div>
           </>
         )}

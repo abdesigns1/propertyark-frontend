@@ -1879,7 +1879,7 @@ export function AddPropertyWizard({
                   </FieldDescription>
                   {values.amenities.length > 0 && (
                     <div
-                      className="flex flex-wrap gap-2"
+                      className="flex min-w-0 flex-col gap-2"
                       aria-label="Added property amenities"
                     >
                       {values.amenities.map((item) => {
@@ -1888,16 +1888,18 @@ export function AddPropertyWizard({
                           <Badge
                             key={item}
                             variant="outline"
-                            className="gap-2 px-3 py-1.5 text-sm"
+                            className="h-auto w-full min-w-0 max-w-full shrink items-start justify-start gap-2 overflow-visible rounded-lg px-3 py-1.5 text-sm whitespace-normal"
                           >
                             <AmenityIcon
-                              className="size-4 text-primary"
+                              className="mt-0.5 size-4 shrink-0 text-primary"
                               aria-hidden="true"
                             />
-                            <span>{item}</span>
+                            <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">
+                              {item}
+                            </span>
                             <button
                               type="button"
-                              className="rounded-full text-muted-foreground transition-colors hover:text-destructive focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                              className="shrink-0 rounded-full text-muted-foreground transition-colors hover:text-destructive focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                               aria-label={`Remove ${item}`}
                               onClick={() =>
                                 update(

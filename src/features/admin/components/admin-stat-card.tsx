@@ -1,4 +1,5 @@
-import type { ComponentType, ReactNode } from "react";
+import Link from "next/link";
+import type { ComponentProps, ComponentType, ReactNode } from "react";
 import {
   Card,
   CardDescription,
@@ -28,6 +29,7 @@ export function AdminStatCard({
   tone = "primary",
   loading = false,
   action,
+  href,
   className,
 }: {
   label: string;
@@ -37,15 +39,17 @@ export function AdminStatCard({
   tone?: AdminStatTone;
   loading?: boolean;
   action?: ReactNode;
+  href?: ComponentProps<typeof Link>["href"];
   className?: string;
 }) {
   const displayValue =
     typeof value === "number" ? value.toLocaleString("en-NG") : value;
 
-  return (
+  const card = (
     <Card
       className={cn(
-        "group/stat min-h-44 transition-[transform,box-shadow,ring-color] duration-300 ease-out hover:-translate-y-1 hover:shadow-lg hover:ring-primary/20 motion-reduce:transform-none motion-reduce:transition-none",
+        "group/stat h-full min-h-44 transition-[transform,box-shadow,ring-color] duration-300 ease-out hover:-translate-y-1 hover:shadow-lg hover:ring-primary/20 motion-reduce:transform-none motion-reduce:transition-none",
+        href && "cursor-pointer",
         tone === "destructive" && "hover:ring-destructive/25",
         className,
       )}
@@ -75,5 +79,18 @@ export function AdminStatCard({
         )}
       </CardHeader>
     </Card>
+  );
+
+  if (!href) return card;
+
+  return (
+    <Link
+      href={href}
+      prefetch={false}
+      aria-label={`View ${label}`}
+      className="block h-full rounded-xl outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+    >
+      {card}
+    </Link>
   );
 }

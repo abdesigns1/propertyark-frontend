@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { Download, Search } from "lucide-react";
+import { ChevronDown, Download, Search } from "lucide-react";
 import { toast } from "sonner";
 import { AdminCreateStaffDialog } from "@/features/admin/components/admin-create-staff-dialog";
 import { AdminUsersTable } from "@/features/admin/components/admin-users-table";
@@ -12,6 +12,14 @@ import {
   useAdminUserStats,
 } from "@/features/admin/hooks/use-admin-dashboard";
 import { Button } from "@/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuGroup,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import {
   Select,
@@ -42,11 +50,34 @@ const verificationFilters = [
   { value: "pending", label: "Pending users" },
 ] as const;
 
-export function AdminUsersPage() {
+const userExportOptions = [
+  { value: "all", label: "All Users", fileName: "all-users" },
+  { value: "user", label: "Users Only", fileName: "users" },
+  { value: "vendor", label: "Vendors Only", fileName: "vendors" },
+  { value: "staff", label: "Staff Only", fileName: "staff" },
+] as const;
+
+type UserExportScope = (typeof userExportOptions)[number]["value"];
+
+export function AdminUsersPage({
+  initialRole = "all",
+  initialVerification = "all",
+}: {
+  initialRole?: string;
+  initialVerification?: string;
+}) {
   const isAdmin = useAuthStore((state) => state.role === "admin");
   const [page, setPage] = useState(1);
-  const [filter, setFilter] = useState("all");
-  const [verificationFilter, setVerificationFilter] = useState("all");
+  const [filter, setFilter] = useState(() =>
+    userFilters.some((item) => item.value === initialRole)
+      ? initialRole
+      : "all",
+  );
+  const [verificationFilter, setVerificationFilter] = useState(() =>
+    verificationFilters.some((item) => item.value === initialVerification)
+      ? initialVerification
+      : "all",
+  );
   const [search, setSearch] = useState("");
   const [isExporting, setIsExporting] = useState(false);
   const isFiltering =
@@ -75,13 +106,20 @@ export function AdminUsersPage() {
     });
   }, [filter, search, usersQuery.data?.users, verificationFilter]);
 
-  async function exportCsv() {
+  async function exportCsv(scope: UserExportScope) {
     setIsExporting(true);
 
     try {
       const allUsers = await adminService.getAllUsers();
+      const exportOption = userExportOptions.find(
+        (option) => option.value === scope,
+      );
+      const usersToExport =
+        scope === "all"
+          ? allUsers
+          : allUsers.filter((user) => user.role.toLowerCase() === scope);
       const header = ["Name", "Email", "Phone Number"];
-      const rows = allUsers.map((user) => [
+      const rows = usersToExport.map((user) => [
         user.fullName,
         user.email,
         user.phone ?? "",
@@ -101,11 +139,13 @@ export function AdminUsersPage() {
       );
       const anchor = document.createElement("a");
       anchor.href = url;
-      anchor.download = `propertyark-all-users-${new Date().toISOString().slice(0, 10)}.csv`;
+      anchor.download = `propertyark-${exportOption?.fileName ?? scope}-${new Date().toISOString().slice(0, 10)}.csv`;
       anchor.click();
       URL.revokeObjectURL(url);
 
-      toast.success(`${allUsers.length} users exported successfully.`);
+      toast.success(
+        `${usersToExport.length} ${exportOption?.label.toLowerCase() ?? "accounts"} exported successfully.`,
+      );
     } catch {
       toast.error("Users could not be exported. Please try again.");
     } finally {
@@ -128,18 +168,33 @@ export function AdminUsersPage() {
           </div>
           {isAdmin && (
             <div className="flex flex-wrap gap-2">
-              <Button
-                variant="outline"
-                onClick={exportCsv}
-                disabled={isExporting}
-              >
-                {isExporting ? (
-                  <Spinner data-icon="inline-start" />
-                ) : (
-                  <Download data-icon="inline-start" />
-                )}
-                {isExporting ? "Exporting all users..." : "Export All Users"}
-              </Button>
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button variant="outline" disabled={isExporting}>
+                    {isExporting ? (
+                      <Spinner data-icon="inline-start" />
+                    ) : (
+                      <Download data-icon="inline-start" />
+                    )}
+                    {isExporting ? "Exporting..." : "Export Users"}
+                    {!isExporting && <ChevronDown data-icon="inline-end" />}
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end" className="w-52">
+                  <DropdownMenuLabel>Choose export group</DropdownMenuLabel>
+                  <DropdownMenuGroup>
+                    {userExportOptions.map((option) => (
+                      <DropdownMenuItem
+                        key={option.value}
+                        onSelect={() => void exportCsv(option.value)}
+                      >
+                        <Download />
+                        {option.label}
+                      </DropdownMenuItem>
+                    ))}
+                  </DropdownMenuGroup>
+                </DropdownMenuContent>
+              </DropdownMenu>
               <AdminCreateStaffDialog />
             </div>
           )}

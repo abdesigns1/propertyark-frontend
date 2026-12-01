@@ -393,18 +393,21 @@ function OverviewCards({
       value: stats?.totalUsers,
       note: "Registered buyers and vendors",
       icon: Users,
+      href: "/admin/users",
     },
     {
       label: "Active Vendors",
       value: stats?.activeVendors,
       note: "Verified property providers",
       icon: Building2,
+      href: "/admin/users?role=vendor&verification=verified",
     },
     {
       label: "Total Properties",
       value: stats?.totalProperties,
       note: "Active property listings",
       icon: Building2,
+      href: "/admin/properties?status=ACTIVE",
     },
     {
       label: "Transaction Volume",
@@ -417,23 +420,26 @@ function OverviewCards({
           }).format(totalTransactionVolume),
       note: "Total recorded platform transaction value",
       icon: WalletCards,
+      href: "/admin/transactions",
     },
     {
       label: "Pending Reviews",
       value: stats?.pendingReviews,
       note: "Requires admin attention",
       icon: ShieldCheck,
+      href: "/admin/properties?status=PENDING",
     },
   ];
   return (
     <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
-      {cards.map(({ label, value, note, icon }, index) => (
+      {cards.map(({ label, value, note, icon, href }, index) => (
         <AdminStatCard
           key={label}
           label={label}
           value={value ?? 0}
           note={note}
           icon={icon}
+          href={href}
           tone={index === 4 ? "destructive" : "primary"}
         />
       ))}

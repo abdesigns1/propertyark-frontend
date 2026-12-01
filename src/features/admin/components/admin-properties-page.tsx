@@ -72,13 +72,21 @@ import type { PropertyApiItem } from "@/features/properties/types/api";
 import { cn } from "@/lib/utils";
 import { useAuthStore } from "@/store/auth.store";
 
-export function AdminPropertiesPage() {
+export function AdminPropertiesPage({
+  initialStatus = "ALL",
+}: {
+  initialStatus?: string;
+}) {
   const queryClient = useQueryClient();
   const role = useAuthStore((state) => state.role);
   const isAdmin = role === "admin";
   const isStaff = role === "staff";
   const [page, setPage] = useState(1);
-  const [status, setStatus] = useState("ALL");
+  const [status, setStatus] = useState(() =>
+    ["ALL", "ACTIVE", "PENDING", "REJECTED"].includes(initialStatus)
+      ? initialStatus
+      : "ALL",
+  );
   const [category, setCategory] = useState("ALL");
   const [priceRange, setPriceRange] = useState("ALL");
   const [featured, setFeatured] = useState("ALL");

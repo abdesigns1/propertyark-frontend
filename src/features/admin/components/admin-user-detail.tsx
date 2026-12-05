@@ -14,7 +14,10 @@ import {
   useAdminUser,
   useAdminVendorProperties,
 } from "@/features/admin/hooks/use-admin-dashboard";
-import { getVerificationLabel } from "@/features/admin/lib/user-display";
+import {
+  getVerificationLabel,
+  isUserSuspended,
+} from "@/features/admin/lib/user-display";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -71,7 +74,15 @@ export function AdminUserDetail({ userId }: { userId: string }) {
                   <h1 className="text-3xl font-semibold tracking-tight">
                     {user.fullName}
                   </h1>
-                  <Badge variant={user.isVerified ? "secondary" : "outline"}>
+                  <Badge
+                    variant={
+                      isUserSuspended(user)
+                        ? "destructive"
+                        : user.isVerified
+                          ? "secondary"
+                          : "outline"
+                    }
+                  >
                     <ShieldCheck data-icon="inline-start" />
                     {getVerificationLabel(user)}
                   </Badge>
@@ -140,7 +151,15 @@ function ProfileHeader({ user }: { user: AdminUser }) {
           <h1 className="text-3xl font-semibold tracking-tight">
             {user.fullName}
           </h1>
-          <Badge variant={user.isVerified ? "secondary" : "outline"}>
+          <Badge
+            variant={
+              isUserSuspended(user)
+                ? "destructive"
+                : user.isVerified
+                  ? "secondary"
+                  : "outline"
+            }
+          >
             <ShieldCheck data-icon="inline-start" />
             {getVerificationLabel(user)}
           </Badge>
@@ -194,9 +213,7 @@ function EditUserDialog({ user }: { user: AdminUser }) {
   return (
     <Dialog
       open={open}
-      onOpenChange={(nextOpen) =>
-        !updateUser.isPending && setOpen(nextOpen)
-      }
+      onOpenChange={(nextOpen) => !updateUser.isPending && setOpen(nextOpen)}
     >
       <Button variant="outline" onClick={openEditor}>
         Edit Profile

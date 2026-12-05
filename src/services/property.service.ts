@@ -344,8 +344,8 @@ function normalizeVendorProperty(value: unknown): PropertyApiItem {
       listingStatus,
       listedAt: optionalText(source.listedAt, source.listingDate),
       publishedAt: optionalText(source.publishedAt, source.publishedOn),
-      approvedAt: optionalText(source.approvedAt, source.reviewedAt),
-      updatedAt: optionalText(source.updatedAt),
+      // A review may request changes or reject a listing; it is not approval.
+      approvedAt: optionalText(source.approvedAt),
       createdAt: optionalText(source.createdAt),
     }),
     shortletCheckInTime: optionalText(
@@ -689,11 +689,33 @@ export const propertyService = {
     }
   },
   reassignVendor: async (propertyId: string, vendorId: string) => {
+    const selectedVendorId = vendorId.trim();
+    if (!propertyId.trim() || !selectedVendorId) {
+      throw new Error("Select a property and a vendor before reassigning.");
+    }
+    // Ownership changes use the same multipart update contract as property
+    // edits. Do not send the admin's ID or overwrite unrelated listing fields.
+    const payload = new FormData();
+    payload.append("vendorId", selectedVendorId);
     const { data } = await api.patch<unknown>(
-      `/properties/${encodeURIComponent(propertyId)}/vendor`,
-      { vendorId },
+      `/properties/${encodeURIComponent(propertyId)}`,
+      payload,
     );
-    return unwrapProperty(data);
+    let property = unwrapProperty(data);
+    // Some updates return only an acknowledgement. Read back the owner rather
+    // than treating a 200 response as proof that vendorId was applied.
+    if (property.vendorId !== selectedVendorId) {
+      const response = await api.get<unknown>(
+        `/properties/${encodeURIComponent(propertyId)}`,
+      );
+      property = unwrapProperty(response.data);
+    }
+    if (property.vendorId !== selectedVendorId) {
+      throw new Error(
+        "The backend did not confirm the selected vendor as the property owner. Please refresh the property and check with the backend team.",
+      );
+    }
+    return property;
   },
   remove: async (propertyId: string) => {
     if (propertyId.startsWith("draft:")) {

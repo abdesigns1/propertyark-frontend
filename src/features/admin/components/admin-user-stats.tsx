@@ -2,7 +2,7 @@ import {
   ChartNoAxesColumnIncreasing,
   CircleCheckBig,
   ClipboardClock,
-  Flag,
+  Ban,
   UserCheck,
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
@@ -38,10 +38,10 @@ const statCards = [
     iconClassName: "bg-secondary/20 text-secondary",
   },
   {
-    key: "flagged",
-    label: "Flagged Users",
-    description: "Users flagged for review",
-    icon: Flag,
+    key: "suspended",
+    label: "Suspended Users",
+    description: "Suspended accounts",
+    icon: Ban,
     iconClassName: "bg-primary/10 text-primary",
   },
   {
@@ -68,7 +68,7 @@ export function AdminUserStatsCards({ stats, isLoading }: AdminUserStatsProps) {
     <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-5">
       {statCards.map((card) => {
         const Icon = card.icon;
-        const value = stats?.[card.key] ?? 0;
+        const value = stats?.[card.key] ?? "—";
 
         return (
           <AdminStatCard

@@ -1,6 +1,11 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import {
+  getVendorKycLabel,
+  matchesVerificationFilter,
+} from "@/features/admin/lib/user-display";
 import { ChevronDown, Download, Search } from "lucide-react";
 import { toast } from "sonner";
 import { AdminCreateStaffDialog } from "@/features/admin/components/admin-create-staff-dialog";
@@ -48,6 +53,7 @@ const verificationFilters = [
   { value: "all", label: "All verification" },
   { value: "verified", label: "Verified users" },
   { value: "pending", label: "Pending users" },
+  { value: "suspended", label: "Suspended accounts" },
 ] as const;
 
 const userExportOptions = [
@@ -79,32 +85,54 @@ export function AdminUsersPage({
       : "all",
   );
   const [search, setSearch] = useState("");
+  const [kycFilter, setKycFilter] = useState("all");
   const [isExporting, setIsExporting] = useState(false);
   const isFiltering =
-    Boolean(search.trim()) || filter !== "all" || verificationFilter !== "all";
-  const usersQuery = useAdminUsers(
-    isFiltering ? 1 : page,
-    isFiltering ? 1000 : 10,
-  );
+    Boolean(search.trim()) ||
+    filter !== "all" ||
+    verificationFilter !== "all" ||
+    kycFilter !== "all";
+  const usersQuery = useAdminUsers(isFiltering ? 1 : page, 10, !isFiltering);
+  const filteredUsersQuery = useQuery({
+    queryKey: ["admin", "users", "filter-source"],
+    queryFn: adminService.getAllUsers,
+    enabled: isFiltering,
+    staleTime: 60_000,
+  });
   const statsQuery = useAdminUserStats();
   const users = useMemo(() => {
     const normalizedSearch = search.trim().toLowerCase();
-    return (usersQuery.data?.users ?? []).filter((user) => {
+    return (
+      isFiltering
+        ? (filteredUsersQuery.data ?? [])
+        : (usersQuery.data?.users ?? [])
+    ).filter((user) => {
       const matchesRole =
         filter === "all" || user.role.toLowerCase() === filter;
-      const matchesVerification =
-        verificationFilter === "all" ||
-        (verificationFilter === "verified"
-          ? user.isVerified
-          : !user.isVerified);
+      const matchesVerification = matchesVerificationFilter(
+        user,
+        verificationFilter,
+      );
       const matchesSearch =
         !normalizedSearch ||
         `${user.id} ${user.fullName} ${user.email} ${user.phone ?? ""} ${user.role}`
           .toLowerCase()
           .includes(normalizedSearch);
-      return matchesRole && matchesVerification && matchesSearch;
+      const matchesKyc =
+        kycFilter === "all" ||
+        (user.role.trim().toUpperCase() === "VENDOR" &&
+          getVendorKycLabel(user) === kycFilter);
+      return matchesRole && matchesVerification && matchesSearch && matchesKyc;
     });
-  }, [filter, search, usersQuery.data?.users, verificationFilter]);
+  }, [
+    filter,
+    search,
+    usersQuery.data?.users,
+    verificationFilter,
+    kycFilter,
+    isFiltering,
+    filteredUsersQuery.data,
+  ]);
 
   async function exportCsv(scope: UserExportScope) {
     setIsExporting(true);
@@ -207,11 +235,12 @@ export function AdminUsersPage({
           />
         </section>
 
-        <section className="mt-8 flex flex-col gap-4 border-b sm:flex-row sm:items-end sm:justify-between">
+        <section className="mt-8 flex min-w-0 flex-col gap-4 border-b">
           <Tabs
             value={filter}
             onValueChange={(value) => {
               setFilter(value);
+              if (value !== "all" && value !== "vendor") setKycFilter("all");
               setPage(1);
             }}
           >
@@ -233,7 +262,7 @@ export function AdminUsersPage({
               ))}
             </TabsList>
           </Tabs>
-          <div className="mb-3 flex w-full flex-col gap-3 sm:max-w-xl sm:flex-row">
+          <div className="mb-4 grid w-full gap-3 sm:grid-cols-2 xl:grid-cols-[200px_220px_minmax(0,1fr)_auto]">
             <Select
               value={verificationFilter}
               onValueChange={(value) => {
@@ -242,7 +271,7 @@ export function AdminUsersPage({
               }}
             >
               <SelectTrigger
-                className="w-full sm:w-48"
+                className="w-full"
                 aria-label="Filter users by verification status"
               >
                 <SelectValue placeholder="All verification" />
@@ -254,6 +283,29 @@ export function AdminUsersPage({
                       {item.label}
                     </SelectItem>
                   ))}
+                </SelectGroup>
+              </SelectContent>
+            </Select>
+            <Select
+              value={kycFilter}
+              onValueChange={(value) => {
+                setKycFilter(value);
+                if (value !== "all") setFilter("vendor");
+                setPage(1);
+              }}
+            >
+              <SelectTrigger className="w-full" aria-label="Vendor KYC status">
+                <SelectValue placeholder="All vendor KYC statuses" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectGroup>
+                  <SelectItem value="all">All vendor KYC statuses</SelectItem>
+                  <SelectItem value="Verified">KYC Verified</SelectItem>
+                  <SelectItem value="KYC Pending">KYC Pending</SelectItem>
+                  <SelectItem value="KYC Rejected">KYC Rejected</SelectItem>
+                  <SelectItem value="KYC Not Verified">
+                    KYC Not Verified
+                  </SelectItem>
                 </SelectGroup>
               </SelectContent>
             </Select>
@@ -269,25 +321,46 @@ export function AdminUsersPage({
                 className="pl-10"
               />
             </div>
+            <Button
+              variant="outline"
+              disabled={!isFiltering}
+              onClick={() => {
+                setFilter("all");
+                setVerificationFilter("all");
+                setKycFilter("all");
+                setSearch("");
+                setPage(1);
+              }}
+            >
+              Clear filters
+            </Button>
           </div>
         </section>
 
         <section className="mt-6">
-          {usersQuery.isLoading ? (
+          {(
+            isFiltering ? filteredUsersQuery.isLoading : usersQuery.isLoading
+          ) ? (
             <Skeleton className="h-[560px] w-full" />
           ) : (
             <AdminUsersTable
-              users={users}
-              page={
-                isFiltering ? 1 : (usersQuery.data?.pagination.page ?? page)
+              users={
+                isFiltering ? users.slice((page - 1) * 10, page * 10) : users
               }
-              pages={isFiltering ? 1 : (usersQuery.data?.pagination.pages ?? 1)}
+              page={
+                isFiltering ? page : (usersQuery.data?.pagination.page ?? page)
+              }
+              pages={
+                isFiltering
+                  ? Math.max(1, Math.ceil(users.length / 10))
+                  : (usersQuery.data?.pagination.pages ?? 1)
+              }
               total={
                 isFiltering
                   ? users.length
                   : (usersQuery.data?.pagination.total ?? 0)
               }
-              pageSize={isFiltering ? Math.max(1, users.length) : 10}
+              pageSize={10}
               onPageChange={setPage}
             />
           )}

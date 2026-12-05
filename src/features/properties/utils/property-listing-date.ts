@@ -9,11 +9,21 @@ export interface PropertyListingDateSource {
   createdAt?: string | null;
 }
 
-/** Uses a dedicated publication timestamp when available and safely falls back
- * to the last approval update for active listings from older API versions. */
+function validDate(value?: string | null) {
+  return value?.trim() && Number.isFinite(Date.parse(value)) ? value : null;
+}
+
+/** Prefer publication metadata. Legacy active listings use their original
+ * creation date, never updatedAt: edits and views are not publication events.
+ * The creation fallback does not claim to be the exact approval time. */
 export function getPropertyListedAt(property: PropertyListingDateSource) {
-  const explicitDate =
-    property.listedAt ?? property.publishedAt ?? property.approvedAt;
+  const explicitDate = [
+    property.listedAt,
+    property.publishedAt,
+    property.approvedAt,
+  ]
+    .map(validDate)
+    .find(Boolean);
   if (explicitDate) return explicitDate;
 
   const status = String(
@@ -21,11 +31,13 @@ export function getPropertyListedAt(property: PropertyListingDateSource) {
       property.approvalStatus ??
       property.reviewStatus ??
       "",
-  ).toUpperCase();
+  )
+    .trim()
+    .toUpperCase();
   if (
     ["ACTIVE", "APPROVED", "VERIFIED", "ACCEPTED", "PUBLISHED"].includes(status)
   ) {
-    return property.updatedAt ?? property.createdAt ?? null;
+    return validDate(property.createdAt);
   }
 
   return null;

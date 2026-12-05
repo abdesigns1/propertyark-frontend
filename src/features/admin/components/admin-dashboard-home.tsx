@@ -391,7 +391,7 @@ function OverviewCards({
     {
       label: "Total Users",
       value: stats?.totalUsers,
-      note: "Registered buyers and vendors",
+      note: "All registered accounts",
       icon: Users,
       href: "/admin/users",
     },
@@ -436,7 +436,7 @@ function OverviewCards({
         <AdminStatCard
           key={label}
           label={label}
-          value={value ?? 0}
+          value={value ?? "—"}
           note={note}
           icon={icon}
           href={href}

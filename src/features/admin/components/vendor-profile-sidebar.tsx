@@ -4,7 +4,6 @@ import {
   CheckCircle2,
   CircleEllipsis,
   ExternalLink,
-  Flag,
   Mail,
   Phone,
   Send,
@@ -22,6 +21,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import type { Property } from "@/features/properties/types";
 import type { AdminUser } from "@/services/admin.service";
 import { DeleteAccountButton } from "@/features/admin/components/delete-account-button";
+import { SuspendAccountButton } from "@/features/admin/components/suspend-account-button";
 
 export function VendorProfileSidebar({
   user,
@@ -165,13 +165,7 @@ function VendorAdminActions({
             <Send data-icon="inline-start" /> Send Direct Email
           </a>
         </Button>
-        <Button
-          variant="outline"
-          className="h-14 justify-start text-destructive"
-          disabled
-        >
-          <Flag data-icon="inline-start" /> Flag for Review
-        </Button>
+        {canPerformAdminActions && <SuspendAccountButton user={user} />}
         {canPerformAdminActions && (
           <DeleteAccountButton
             userId={user.id}

@@ -3,7 +3,6 @@ import {
   BellRing,
   CheckCircle2,
   ExternalLink,
-  Flag,
   Mail,
   Phone,
   Send,
@@ -18,6 +17,7 @@ import {
 } from "@/features/admin/lib/user-display";
 import type { AdminUser } from "@/services/admin.service";
 import { DeleteAccountButton } from "@/features/admin/components/delete-account-button";
+import { SuspendAccountButton } from "@/features/admin/components/suspend-account-button";
 
 export function UserProfileSidebar({
   user,
@@ -109,14 +109,7 @@ function AdministrativeActions({
             Send Direct Email
           </a>
         </Button>
-        <Button
-          variant="outline"
-          className="h-14 justify-start text-destructive"
-          disabled
-        >
-          <Flag data-icon="inline-start" />
-          Flag for Review
-        </Button>
+        {canPerformAdminActions && <SuspendAccountButton user={user} />}
         {canPerformAdminActions && (
           <DeleteAccountButton
             userId={user.id}

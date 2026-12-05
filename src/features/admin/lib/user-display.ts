@@ -1,5 +1,12 @@
 import type { AdminUser } from "@/services/admin.service";
 
+export function isUserSuspended(user: AdminUser) {
+  return (
+    user.isSuspended === true ||
+    user.status?.trim().toUpperCase() === "SUSPENDED"
+  );
+}
+
 export function getUserInitials(fullName: string) {
   return fullName
     .split(" ")
@@ -20,9 +27,36 @@ export function formatAdminDate(value?: string | null) {
 }
 
 export function getVerificationLabel(user: AdminUser) {
-  if (!user.isVerified) return "Unverified";
-  if (user.role === "VENDOR" && user.ninVerificationStatus === "PENDING") {
-    return "Pending";
+  if (isUserSuspended(user)) return "Account Suspended";
+
+  return user.role.trim().toUpperCase() === "VENDOR"
+    ? getVendorKycLabel(user)
+    : user.isVerified
+      ? "Verified"
+      : "Unverified";
+}
+
+export function matchesVerificationFilter(user: AdminUser, filter: string) {
+  if (filter === "all") return true;
+  if (filter === "suspended") return isUserSuspended(user);
+  if (isUserSuspended(user)) return false;
+  if (filter === "verified") return user.isVerified;
+  if (filter === "pending") return !user.isVerified;
+  return false;
+}
+
+export function getVendorKycLabel(user: AdminUser) {
+  // Account verification is separate from a vendor's identity review.
+  // Never infer KYC approval from the general isVerified account flag.
+  switch (user.ninVerificationStatus?.trim().toUpperCase()) {
+    case "VERIFIED":
+    case "APPROVED":
+      return "Verified";
+    case "REJECTED":
+      return "KYC Rejected";
+    case "PENDING":
+      return "KYC Pending";
+    default:
+      return "KYC Not Verified";
   }
-  return "Verified";
 }

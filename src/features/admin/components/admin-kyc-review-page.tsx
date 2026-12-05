@@ -95,6 +95,10 @@ function KycReview({
           queryKey: ["admin", "kyc", "requests"],
         }),
         client.invalidateQueries({ queryKey: ["admin", "kyc", "stats"] }),
+        client.invalidateQueries({ queryKey: ["admin", "users"] }),
+        client.invalidateQueries({
+          queryKey: ["admin", "user", request.userId],
+        }),
       ]);
     },
     onError: () =>

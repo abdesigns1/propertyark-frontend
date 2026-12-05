@@ -11,13 +11,38 @@ export interface AdminGrowthHistory {
 }
 
 export function useAdminDashboard() {
-  return useQuery({
+  const total = useAdminUserTotal();
+  const dashboard = useQuery({
     queryKey: ["admin", "dashboard"],
     queryFn: adminService.getDashboard,
     staleTime: 5 * 60_000,
     refetchInterval: 2 * 60_000,
     refetchIntervalInBackground: false,
     refetchOnWindowFocus: false,
+    retry: 1,
+  });
+  return {
+    ...dashboard,
+    data: dashboard.data
+      ? {
+          ...dashboard.data,
+          dashboardStats: {
+            ...dashboard.data.dashboardStats,
+            // Never fall back to the overview's differently scoped count.
+            totalUsers: total.data,
+          },
+        }
+      : undefined,
+  };
+}
+
+export function useAdminUserTotal() {
+  return useQuery({
+    queryKey: ["admin", "users", "total"],
+    queryFn: adminService.getUserTotal,
+    staleTime: 60_000,
+    refetchInterval: 2 * 60_000,
+    refetchIntervalInBackground: false,
     retry: 1,
   });
 }
@@ -93,11 +118,19 @@ export function useAdminUser(userId: string) {
 }
 
 export function useAdminUserStats() {
-  return useQuery({
+  const total = useAdminUserTotal();
+  const stats = useQuery({
     queryKey: ["admin", "users", "stats"],
     queryFn: adminService.getUserStats,
     staleTime: 60_000,
   });
+  return {
+    ...stats,
+    isLoading: stats.isLoading || total.isLoading,
+    data: stats.data && total.data !== undefined
+      ? { ...stats.data, total: total.data }
+      : undefined,
+  };
 }
 
 export function useAdminKycRequests(

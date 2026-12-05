@@ -24,7 +24,7 @@ export interface DashboardGrowthPoint {
 
 export interface AdminDashboardData {
   dashboardStats: {
-    totalUsers: number;
+    totalUsers?: number;
     activeVendors: number;
     totalProperties: number;
     pendingReviews: number;
@@ -51,7 +51,6 @@ export interface AdminUser {
   avatar?: string | null;
   status?: string | null;
   isSuspended?: boolean;
-  isFlagged?: boolean;
   ninPhoto?: string | null;
   ninPhotoUrl?: string | null;
   ninRejectionReason?: string | null;
@@ -61,7 +60,7 @@ export interface AdminUserStats {
   total: number;
   verified: number;
   pending: number;
-  flagged: number;
+  suspended: number;
   active: number;
 }
 
@@ -616,6 +615,9 @@ export const adminService = {
 
   getUsers: getUsersPage,
 
+  // Use the unfiltered users endpoint as the canonical all-account total.
+  getUserTotal: () => getUsersPage(1, 1).then((data) => data.pagination.total),
+
   getAllUsers,
 
   getUserById: (userId: string) =>
@@ -636,6 +638,9 @@ export const adminService = {
       .patch(`/users/${encodeURIComponent(userId)}`, { role })
       .then(({ data }) => data),
 
+  setUserSuspended: (userId: string, isSuspended: boolean) =>
+    api.patch(`/users/${encodeURIComponent(userId)}`, { isSuspended }),
+
   updateUser: (
     userId: string,
     updates: Pick<AdminUser, "fullName" | "phone" | "location">,
@@ -648,29 +653,25 @@ export const adminService = {
       .then(({ data }) => data.data.user),
 
   getUserStats: () =>
-    api
-      .get<
-        ApiEnvelope<{
-          users: AdminUser[];
-          pagination: { total: number };
-        }>
-      >("/users/", { params: { page: 1, limit: 100 } })
-      .then(({ data }) => {
-        const { users, pagination } = data.data;
-        const isFlagged = (user: AdminUser) =>
-          user.isFlagged === true ||
-          user.isSuspended === true ||
-          ["FLAGGED", "SUSPENDED"].includes(user.status?.toUpperCase() ?? "");
+    // No aggregate breakdown is documented yet. Count every page, not just
+    // the first 100 accounts. Any failed page rejects the entire calculation.
+    getAllUsers().then((allUsers) => {
+      const users = [
+        ...new Map(allUsers.map((user) => [user.id, user])).values(),
+      ];
+      const isSuspended = (user: AdminUser) =>
+        user.isSuspended === true ||
+        user.status?.trim().toUpperCase() === "SUSPENDED";
 
-        return {
-          total: pagination.total,
-          verified: users.filter((user) => user.isVerified).length,
-          pending: users.filter((user) => !user.isVerified).length,
-          flagged: users.filter(isFlagged).length,
-          active: users.filter((user) => user.isVerified && !isFlagged(user))
-            .length,
-        } satisfies AdminUserStats;
-      }),
+      return {
+        total: users.length,
+        verified: users.filter((user) => user.isVerified).length,
+        pending: users.filter((user) => !user.isVerified).length,
+        suspended: users.filter(isSuspended).length,
+        active: users.filter((user) => user.isVerified && !isSuspended(user))
+          .length,
+      } satisfies AdminUserStats;
+    }),
 
   getKycRequests: async (
     page = 1,

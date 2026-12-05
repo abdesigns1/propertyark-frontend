@@ -1107,9 +1107,6 @@ export function AddPropertyWizard({
     );
     if (onBehalfOfVendorId && !isEditing) {
       form.append("vendorId", onBehalfOfVendorId);
-      // Keep the legacy field during the backend rollout. Older API builds
-      // used `staffId` to carry the selected vendor ID.
-      form.append("staffId", onBehalfOfVendorId);
     }
 
     if (isEditing) {

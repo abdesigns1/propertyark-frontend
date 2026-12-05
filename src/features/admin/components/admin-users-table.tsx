@@ -22,6 +22,7 @@ import {
   formatAdminDate,
   getUserInitials,
   getVerificationLabel,
+  isUserSuspended,
 } from "@/features/admin/lib/user-display";
 import type { AdminUser } from "@/services/admin.service";
 import { cn } from "@/lib/utils";
@@ -64,6 +65,7 @@ export function AdminUsersTable({
         <TableBody>
           {users.map((user) => {
             const verification = getVerificationLabel(user);
+            const suspended = isUserSuspended(user);
             const isVendor = user.role.toUpperCase() === "VENDOR";
             const actionLabel = isVendor ? "View Vendor" : "View User";
             return (
@@ -90,8 +92,12 @@ export function AdminUsersTable({
                 <TableCell>
                   <span
                     className={cn(
-                      "text-sm font-medium text-success",
-                      verification !== "Verified" && "text-warning",
+                      "text-sm font-medium",
+                      suspended || verification === "KYC Rejected"
+                        ? "text-destructive"
+                        : verification === "Verified"
+                          ? "text-success"
+                          : "text-warning",
                     )}
                   >
                     ● {verification}
@@ -108,10 +114,16 @@ export function AdminUsersTable({
                     <span
                       className={cn(
                         "size-2 rounded-full bg-success",
-                        !user.isVerified && "bg-muted-foreground/40",
+                        suspended
+                          ? "bg-destructive"
+                          : !user.isVerified && "bg-muted-foreground/40",
                       )}
                     />
-                    {user.isVerified ? "Active" : "Pending"}
+                    {suspended
+                      ? "Suspended"
+                      : user.isVerified
+                        ? "Active"
+                        : "Pending"}
                   </span>
                 </TableCell>
                 <TableCell className="pr-6 text-right">

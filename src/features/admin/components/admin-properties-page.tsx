@@ -617,8 +617,8 @@ function PropertyRow({
           </div>
         </div>
       </TableCell>
-      <TableCell>
-        <p className="max-w-32 font-medium">
+      <TableCell className="min-w-40 pr-5 whitespace-normal">
+        <p className="max-w-40 font-medium [overflow-wrap:anywhere]">
           {property.vendor?.fullName || "Unknown vendor"}
         </p>
         <Badge variant="secondary" className="mt-2">

@@ -40,6 +40,7 @@ import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { cn } from "@/lib/utils";
 import { adminService } from "@/services/admin.service";
 import { useAuthStore } from "@/store/auth.store";
+import { getUsersListQuery } from "@/features/admin/lib/users-navigation";
 
 const userFilters = [
   { value: "all", label: "All Users" },
@@ -68,12 +69,18 @@ type UserExportScope = (typeof userExportOptions)[number]["value"];
 export function AdminUsersPage({
   initialRole = "all",
   initialVerification = "all",
+  initialPage = 1,
+  initialSearch = "",
+  initialKyc = "all",
 }: {
   initialRole?: string;
   initialVerification?: string;
+  initialPage?: number;
+  initialSearch?: string;
+  initialKyc?: string;
 }) {
   const isAdmin = useAuthStore((state) => state.role === "admin");
-  const [page, setPage] = useState(1);
+  const [page, setPage] = useState(initialPage);
   const [filter, setFilter] = useState(() =>
     userFilters.some((item) => item.value === initialRole)
       ? initialRole
@@ -84,8 +91,8 @@ export function AdminUsersPage({
       ? initialVerification
       : "all",
   );
-  const [search, setSearch] = useState("");
-  const [kycFilter, setKycFilter] = useState("all");
+  const [search, setSearch] = useState(initialSearch);
+  const [kycFilter, setKycFilter] = useState(initialKyc);
   const [isExporting, setIsExporting] = useState(false);
   const isFiltering =
     Boolean(search.trim()) ||
@@ -344,6 +351,7 @@ export function AdminUsersPage({
             <Skeleton className="h-[560px] w-full" />
           ) : (
             <AdminUsersTable
+              returnQuery={getUsersListQuery({ page, role: filter, verification: verificationFilter, kyc: kycFilter, search })}
               users={
                 isFiltering ? users.slice((page - 1) * 10, page * 10) : users
               }

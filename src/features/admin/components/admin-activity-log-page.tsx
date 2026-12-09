@@ -122,14 +122,14 @@ export function AdminActivityLogPage() {
                 </EmptyHeader>
               </Empty>
             ) : data?.activities.length ? (
-              <Table>
+              <Table className="min-w-[900px] table-fixed">
                 <TableHeader>
                   <TableRow>
                     <TableHead className="pl-5">Activity</TableHead>
-                    <TableHead>Category</TableHead>
-                    <TableHead>Actor</TableHead>
-                    <TableHead>Time</TableHead>
-                    <TableHead className="pr-5 text-right">Action</TableHead>
+                    <TableHead className="w-44">Category</TableHead>
+                    <TableHead className="w-52">Actor</TableHead>
+                    <TableHead className="w-28">Time</TableHead>
+                    <TableHead className="w-24 pr-5 text-right">Action</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -141,23 +141,28 @@ export function AdminActivityLogPage() {
                       .join("");
                     return (
                       <TableRow key={activity.id}>
-                        <TableCell className="max-w-md pl-5">
-                          <p className="font-semibold">{activity.title}</p>
-                          <p className="line-clamp-1 text-xs text-muted-foreground">
+                        <TableCell className="py-3 pr-5 pl-5 whitespace-normal [overflow-wrap:anywhere]">
+                          <p className="font-semibold leading-5">{activity.title}</p>
+                          <p className="mt-1 text-xs leading-4 text-muted-foreground">
                             {activity.description}
                           </p>
                         </TableCell>
                         <TableCell>
-                          <Badge variant="outline">{activity.entityType}</Badge>
+                          <Badge
+                            variant="outline"
+                            className="h-auto min-h-5 max-w-full rounded-md whitespace-normal [overflow-wrap:anywhere]"
+                          >
+                            {activity.entityType.replaceAll("_", " ")}
+                          </Badge>
                         </TableCell>
                         <TableCell>
-                          <div className="flex items-center gap-2">
-                            <Avatar className="size-8">
+                          <div className="flex min-w-0 items-center gap-2">
+                            <Avatar className="size-8 shrink-0">
                               <AvatarFallback className="text-xs">
                                 {initials || "SY"}
                               </AvatarFallback>
                             </Avatar>
-                            <span className="max-w-40 truncate">
+                            <span className="min-w-0 whitespace-normal [overflow-wrap:anywhere]">
                               {activity.actor.name}
                             </span>
                           </div>

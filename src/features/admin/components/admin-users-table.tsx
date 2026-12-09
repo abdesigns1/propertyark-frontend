@@ -33,6 +33,7 @@ interface AdminUsersTableProps {
   pages: number;
   total: number;
   pageSize?: number;
+  returnQuery?: string;
   onPageChange: (page: number) => void;
 }
 
@@ -42,6 +43,7 @@ export function AdminUsersTable({
   pages,
   total,
   pageSize = 10,
+  returnQuery = "",
   onPageChange,
 }: AdminUsersTableProps) {
   const router = useRouter();
@@ -131,7 +133,7 @@ export function AdminUsersTable({
                     variant="outline"
                     size="sm"
                     aria-label={`${actionLabel}: ${user.fullName}`}
-                    onClick={() => router.push(`/admin/users/${user.id}`)}
+                    onClick={() => router.push(`/admin/users/${user.id}${returnQuery}`)}
                   >
                     <Eye data-icon="inline-start" />
                     {actionLabel}

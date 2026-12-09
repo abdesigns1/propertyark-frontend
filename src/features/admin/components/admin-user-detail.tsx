@@ -42,7 +42,7 @@ import { adminService, type AdminUser } from "@/services/admin.service";
 import { getApiErrorMessage } from "@/services/api-error";
 import { useAuthStore } from "@/store/auth.store";
 
-export function AdminUserDetail({ userId }: { userId: string }) {
+export function AdminUserDetail({ userId, backHref = "/admin/users" }: { userId: string; backHref?: string }) {
   const isAdmin = useAuthStore((state) => state.role === "admin");
   const userQuery = useAdminUser(userId);
   const user = userQuery.data;
@@ -57,14 +57,14 @@ export function AdminUserDetail({ userId }: { userId: string }) {
         {userQuery.isLoading ? (
           <VendorDetailSkeleton />
         ) : !user ? (
-          <MissingProfile />
+          <MissingProfile backHref={backHref} />
         ) : user.role.toUpperCase() !== "VENDOR" ? (
-          <UserProfile user={user} canPerformAdminActions={isAdmin} />
+          <UserProfile user={user} canPerformAdminActions={isAdmin} backHref={backHref} />
         ) : (
           <>
             <header>
               <Button variant="ghost" asChild className="mb-4 px-0">
-                <Link href="/admin/users">
+                <Link href={backHref}>
                   <ArrowLeft data-icon="inline-start" />
                   Back to Users
                 </Link>
@@ -119,13 +119,15 @@ export function AdminUserDetail({ userId }: { userId: string }) {
 function UserProfile({
   user,
   canPerformAdminActions,
+  backHref,
 }: {
   user: AdminUser;
   canPerformAdminActions: boolean;
+  backHref: string;
 }) {
   return (
     <>
-      <ProfileHeader user={user} />
+      <ProfileHeader user={user} backHref={backHref} />
       <div className="mt-7 grid items-start gap-6 lg:grid-cols-[376px_minmax(0,1fr)]">
         <UserProfileSidebar
           user={user}
@@ -137,11 +139,11 @@ function UserProfile({
   );
 }
 
-function ProfileHeader({ user }: { user: AdminUser }) {
+function ProfileHeader({ user, backHref }: { user: AdminUser; backHref: string }) {
   return (
     <header>
       <Button variant="ghost" asChild className="mb-4 px-0">
-        <Link href="/admin/users">
+        <Link href={backHref}>
           <ArrowLeft data-icon="inline-start" />
           Back to Users
         </Link>
@@ -286,7 +288,7 @@ function VendorDetailSkeleton() {
   );
 }
 
-function MissingProfile() {
+function MissingProfile({ backHref }: { backHref: string }) {
   return (
     <Empty className="min-h-[520px] border">
       <EmptyHeader>
@@ -296,7 +298,7 @@ function MissingProfile() {
         </EmptyDescription>
       </EmptyHeader>
       <Button asChild>
-        <Link href="/admin/users">
+        <Link href={backHref}>
           <ArrowLeft data-icon="inline-start" />
           Back to users
         </Link>

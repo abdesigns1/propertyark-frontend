@@ -163,7 +163,7 @@ function normalizeActivity(value: unknown, index = 0): AdminActivity {
   const title = text(
     source,
     ["title", "summary"],
-    activityTitle(action, entityType, actorName),
+    activityTitle(action, actorName),
   );
 
   return {
@@ -244,20 +244,45 @@ function humanize(value: string) {
     .replace(/\b\w/g, (letter) => letter.toUpperCase());
 }
 
-function activityTitle(action: string, entityType: string, actor: string) {
-  if (/REGISTER|CREATE_USER|SIGN_UP/.test(action))
-    return `${actor} joined the platform`;
-  if (/NIN|KYC|VERIFICATION/.test(`${action} ${entityType}`)) {
-    return `${actor} submitted KYC verification`;
+// Match actions, never entity categories: a BOOKING or NIN read is not a submission.
+// Keep unknown actions neutral rather than inventing a successful outcome.
+const activityLabels: Record<string, string> = {
+  UPLOAD_NIN: "submitted KYC verification",
+  VERIFY_VENDOR_NIN: "approved vendor KYC",
+  REJECT_VENDOR_NIN: "rejected vendor KYC",
+  CREATE_PROPERTY: "created a property listing",
+  UPDATE_PROPERTY: "updated a property listing",
+  DELETE_PROPERTY: "deleted a property listing",
+  REASSIGN_PROPERTY_VENDOR: "reassigned a property's vendor",
+  UPLOAD_PROPERTY_MEDIA: "uploaded property media",
+  FEATURE_PROPERTY: "featured a property",
+  UNFEATURE_PROPERTY: "removed a property's featured placement",
+  CREATE_INQUIRY: "requested an inspection",
+  COMPLETE_INQUIRY: "completed an inspection",
+  CREATE_SHORTLET_BOOKING: "created a shortlet booking request",
+  APPROVE_BOOKING: "approved a booking",
+  CANCEL_BOOKING: "cancelled a booking",
+  CHECK_IN_GUEST: "checked in a guest",
+  CHECK_OUT_GUEST: "checked out a guest",
+  INITIALIZE_CREDIT_PURCHASE: "initiated a credit purchase",
+  ADMIN_GIFT_CREDIT_POINTS: "gifted credit points",
+  ADMIN_UPDATE_USER: "updated a user account",
+  CREATE_PROFESSIONAL_SERVICE_REQUEST: "submitted a professional service request",
+  DELETE_PROFESSIONAL_SERVICE_REQUEST: "deleted a professional service request",
+  SWITCH_ROLE: "switched account role",
+  CHANGE_PASSWORD: "changed their password",
+  ADD_FAVORITE: "saved a property",
+  REMOVE_FAVORITE: "removed a saved property",
+};
+
+function activityTitle(action: string, actor: string) {
+  // The current backend records these on GET requests, including polling and
+  // dashboard loading. Do not imply that a person explicitly clicked or acted.
+  if (action.startsWith("VIEW_")) {
+    return `${actor}: ${humanize(action.slice(5))} data requested (may be automatic)`;
   }
-  if (/CREATE_PROPERTY|SUBMIT_PROPERTY|LIST_PROPERTY/.test(action))
-    return `${actor} submitted a property listing`;
-  if (/INSPECTION|INQUIRY|VIEWING/.test(`${action} ${entityType}`))
-    return `${actor} booked an inspection`;
-  if (/PAYMENT|TRANSACTION|ESCROW/.test(`${action} ${entityType}`))
-    return `${actor} made a payment`;
-  if (/BOOKING|SHORTLET/.test(`${action} ${entityType}`))
-    return `${actor} created a shortlet booking`;
+  const label = activityLabels[action];
+  if (label) return `${actor} ${label}`;
   return `${actor}: ${humanize(action)}`;
 }
 

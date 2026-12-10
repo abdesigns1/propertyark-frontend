@@ -1,6 +1,29 @@
 @import "tailwindcss";
 @import "tw-animate-css";
 
+@page {
+  size: A4;
+  margin: 16mm;
+}
+
+@media print {
+  .admin-user-print-report {
+    print-color-adjust: exact;
+  }
+
+  .admin-user-print-report tr {
+    break-inside: avoid;
+  }
+
+  .admin-user-print-report section > h2 {
+    break-after: avoid;
+  }
+
+  .admin-user-print-report thead {
+    display: table-header-group;
+  }
+}
+
 @custom-variant dark (&:is(.dark *));
 
 :root {

@@ -44,6 +44,24 @@ test("suspension updates only the documented account control", async () => {
   ]);
 });
 
+test("admin role changes use the documented profile endpoint and return the updated user", async () => {
+  const calls = [];
+  const api = service(undefined, async (url, body) => {
+    calls.push({ url, body });
+    return { data: { data: { user: { id: "user/1", role: body.role } } } };
+  });
+
+  const vendor = await api.updateUserRole("user/1", "VENDOR");
+  const user = await api.updateUserRole("user/1", "USER");
+
+  assert.deepEqual(JSON.parse(JSON.stringify(calls)), [
+    { url: "/users/user%2F1", body: { role: "VENDOR" } },
+    { url: "/users/user%2F1", body: { role: "USER" } },
+  ]);
+  assert.equal(vendor.role, "VENDOR");
+  assert.equal(user.role, "USER");
+});
+
 test("canonical total uses a lightweight unfiltered users request", async () => {
   const api = service(async (url, { params }) => {
     assert.equal(url, "/users/");
@@ -89,4 +107,22 @@ test("a failed later page rejects instead of returning incomplete counts", async
     return { data: { data: { users: [], pagination: { pages: 2 } } } };
   });
   await assert.rejects(api.getUserStats(), /Unavailable/);
+});
+
+test("individual user lookup includes accounts beyond the first 100", async () => {
+  const pages = [];
+  const api = service(async (_, { params: { page } }) => {
+    pages.push(page);
+    return {
+      data: {
+        data: {
+          users: page === 1 ? [{ id: "first" }] : [{ id: "later" }],
+          pagination: { total: 101, pages: 2 },
+        },
+      },
+    };
+  });
+
+  assert.equal((await api.getUserById("later"))?.id, "later");
+  assert.deepEqual(pages, [1, 2]);
 });

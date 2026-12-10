@@ -10,6 +10,8 @@ import { VendorProfileSidebar } from "@/features/admin/components/vendor-profile
 import { VendorOverviewPanel } from "@/features/admin/components/vendor-overview-panel";
 import { UserProfileSidebar } from "@/features/admin/components/user-profile-sidebar";
 import { UserOverviewPanel } from "@/features/admin/components/user-overview-panel";
+import { ChangeUserRoleButton } from "@/features/admin/components/change-user-role-button";
+import { AdminUserPrintReport } from "@/features/admin/components/admin-user-print-report";
 import {
   useAdminUser,
   useAdminVendorProperties,
@@ -42,8 +44,15 @@ import { adminService, type AdminUser } from "@/services/admin.service";
 import { getApiErrorMessage } from "@/services/api-error";
 import { useAuthStore } from "@/store/auth.store";
 
-export function AdminUserDetail({ userId, backHref = "/admin/users" }: { userId: string; backHref?: string }) {
+export function AdminUserDetail({
+  userId,
+  backHref = "/admin/users",
+}: {
+  userId: string;
+  backHref?: string;
+}) {
   const isAdmin = useAuthStore((state) => state.role === "admin");
+  const [generatedAt, setGeneratedAt] = useState<string | null>(null);
   const userQuery = useAdminUser(userId);
   const user = userQuery.data;
   const vendorPropertiesQuery = useAdminVendorProperties(
@@ -51,65 +60,111 @@ export function AdminUserDetail({ userId, backHref = "/admin/users" }: { userId:
     user?.role.toUpperCase() === "VENDOR",
   );
 
+  function printReport() {
+    setGeneratedAt(
+      new Intl.DateTimeFormat("en-NG", {
+        dateStyle: "medium",
+        timeStyle: "short",
+        timeZone: "Africa/Lagos",
+      }).format(new Date()),
+    );
+    const previousTitle = document.title;
+    document.title = `${user?.fullName ?? "User"} - Account Report | PropertyArk`;
+    window.addEventListener(
+      "afterprint",
+      () => {
+        document.title = previousTitle;
+      },
+      { once: true },
+    );
+    requestAnimationFrame(() => window.print());
+  }
+
   return (
     <AdminWorkspace>
-      <main className="mx-auto w-full max-w-[1280px] p-4 sm:p-6 lg:p-8">
-        {userQuery.isLoading ? (
-          <VendorDetailSkeleton />
-        ) : !user ? (
-          <MissingProfile backHref={backHref} />
-        ) : user.role.toUpperCase() !== "VENDOR" ? (
-          <UserProfile user={user} canPerformAdminActions={isAdmin} backHref={backHref} />
-        ) : (
-          <>
-            <header>
-              <Button variant="ghost" asChild className="mb-4 px-0">
-                <Link href={backHref}>
-                  <ArrowLeft data-icon="inline-start" />
-                  Back to Users
-                </Link>
-              </Button>
-              <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
-                <div className="flex flex-wrap items-center gap-3">
-                  <h1 className="text-3xl font-semibold tracking-tight">
-                    {user.fullName}
-                  </h1>
-                  <Badge
-                    variant={
-                      isUserSuspended(user)
-                        ? "destructive"
-                        : user.isVerified
-                          ? "secondary"
-                          : "outline"
-                    }
-                  >
-                    <ShieldCheck data-icon="inline-start" />
-                    {getVerificationLabel(user)}
-                  </Badge>
+      <main className="mx-auto w-full max-w-[1280px] p-4 sm:p-6 lg:p-8 print:max-w-none print:p-0">
+        <div className="print:hidden">
+          {userQuery.isLoading ? (
+            <VendorDetailSkeleton />
+          ) : userQuery.isError ? (
+            <ProfileLoadError
+              backHref={backHref}
+              onRetry={() => userQuery.refetch()}
+            />
+          ) : !user ? (
+            <MissingProfile backHref={backHref} />
+          ) : user.role.toUpperCase() !== "VENDOR" ? (
+            <UserProfile
+              user={user}
+              canPerformAdminActions={isAdmin}
+              backHref={backHref}
+              onPrint={printReport}
+            />
+          ) : (
+            <>
+              <header>
+                <Button variant="ghost" asChild className="mb-4 px-0">
+                  <Link href={backHref}>
+                    <ArrowLeft data-icon="inline-start" />
+                    Back to Users
+                  </Link>
+                </Button>
+                <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
+                  <div className="flex flex-wrap items-center gap-3">
+                    <h1 className="text-3xl font-semibold tracking-tight">
+                      {user.fullName}
+                    </h1>
+                    <Badge
+                      variant={
+                        isUserSuspended(user)
+                          ? "destructive"
+                          : user.isVerified
+                            ? "secondary"
+                            : "outline"
+                      }
+                    >
+                      <ShieldCheck data-icon="inline-start" />
+                      {getVerificationLabel(user)}
+                    </Badge>
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    <EditUserDialog user={user} />
+                    {isAdmin && <ChangeUserRoleButton user={user} />}
+                    <Button
+                      onClick={printReport}
+                      disabled={vendorPropertiesQuery.isLoading}
+                    >
+                      Generate Report
+                    </Button>
+                  </div>
                 </div>
-                <div className="flex gap-2">
-                  <EditUserDialog user={user} />
-                  <Button onClick={() => window.print()}>
-                    Generate Report
-                  </Button>
-                </div>
-              </div>
-            </header>
+              </header>
 
-            <div className="mt-7 grid items-start gap-6 lg:grid-cols-[376px_minmax(0,1fr)]">
-              <VendorProfileSidebar
-                user={user}
-                properties={vendorPropertiesQuery.data ?? []}
-                propertiesLoading={vendorPropertiesQuery.isLoading}
-                canPerformAdminActions={isAdmin}
-              />
-              <VendorOverviewPanel
-                user={user}
-                properties={vendorPropertiesQuery.data ?? []}
-                propertiesLoading={vendorPropertiesQuery.isLoading}
-              />
-            </div>
-          </>
+              <div className="mt-7 grid items-start gap-6 lg:grid-cols-[376px_minmax(0,1fr)]">
+                <VendorProfileSidebar
+                  user={user}
+                  properties={vendorPropertiesQuery.data ?? []}
+                  propertiesLoading={vendorPropertiesQuery.isLoading}
+                  canPerformAdminActions={isAdmin}
+                />
+                <VendorOverviewPanel
+                  user={user}
+                  properties={vendorPropertiesQuery.data ?? []}
+                  propertiesLoading={vendorPropertiesQuery.isLoading}
+                />
+              </div>
+            </>
+          )}
+        </div>
+        {user && !userQuery.isError && (
+          <div className="hidden print:block">
+            <AdminUserPrintReport
+              user={user}
+              properties={vendorPropertiesQuery.data ?? []}
+              propertiesUnavailable={vendorPropertiesQuery.isError}
+              generatedAt={generatedAt}
+            />
+          </div>
         )}
       </main>
     </AdminWorkspace>
@@ -120,14 +175,21 @@ function UserProfile({
   user,
   canPerformAdminActions,
   backHref,
+  onPrint,
 }: {
   user: AdminUser;
   canPerformAdminActions: boolean;
   backHref: string;
+  onPrint: () => void;
 }) {
   return (
     <>
-      <ProfileHeader user={user} backHref={backHref} />
+      <ProfileHeader
+        user={user}
+        backHref={backHref}
+        canPerformAdminActions={canPerformAdminActions}
+        onPrint={onPrint}
+      />
       <div className="mt-7 grid items-start gap-6 lg:grid-cols-[376px_minmax(0,1fr)]">
         <UserProfileSidebar
           user={user}
@@ -139,7 +201,17 @@ function UserProfile({
   );
 }
 
-function ProfileHeader({ user, backHref }: { user: AdminUser; backHref: string }) {
+function ProfileHeader({
+  user,
+  backHref,
+  canPerformAdminActions,
+  onPrint,
+}: {
+  user: AdminUser;
+  backHref: string;
+  canPerformAdminActions: boolean;
+  onPrint: () => void;
+}) {
   return (
     <header>
       <Button variant="ghost" asChild className="mb-4 px-0">
@@ -166,9 +238,12 @@ function ProfileHeader({ user, backHref }: { user: AdminUser; backHref: string }
             {getVerificationLabel(user)}
           </Badge>
         </div>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           <EditUserDialog user={user} />
-          <Button onClick={() => window.print()}>Generate Report</Button>
+          {canPerformAdminActions && user.role.toUpperCase() === "USER" && (
+            <ChangeUserRoleButton user={user} />
+          )}
+          <Button onClick={onPrint}>Generate Report</Button>
         </div>
       </div>
     </header>
@@ -294,7 +369,7 @@ function MissingProfile({ backHref }: { backHref: string }) {
       <EmptyHeader>
         <EmptyTitle>User not found</EmptyTitle>
         <EmptyDescription>
-          This account is no longer present in the administrator dataset.
+          This account was not found in the administrator user list.
         </EmptyDescription>
       </EmptyHeader>
       <Button asChild>
@@ -303,6 +378,31 @@ function MissingProfile({ backHref }: { backHref: string }) {
           Back to users
         </Link>
       </Button>
+    </Empty>
+  );
+}
+
+function ProfileLoadError({
+  backHref,
+  onRetry,
+}: {
+  backHref: string;
+  onRetry: () => void;
+}) {
+  return (
+    <Empty className="min-h-[520px] border">
+      <EmptyHeader>
+        <EmptyTitle>Unable to load user</EmptyTitle>
+        <EmptyDescription>
+          The account details could not be loaded. Please try again.
+        </EmptyDescription>
+      </EmptyHeader>
+      <div className="flex gap-2">
+        <Button onClick={onRetry}>Try again</Button>
+        <Button variant="outline" asChild>
+          <Link href={backHref}>Back to users</Link>
+        </Button>
+      </div>
     </Empty>
   );
 }

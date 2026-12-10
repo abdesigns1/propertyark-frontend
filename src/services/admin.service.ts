@@ -621,22 +621,20 @@ export const adminService = {
   getAllUsers,
 
   getUserById: (userId: string) =>
-    api
-      .get<ApiEnvelope<{ users: AdminUser[] }>>("/users/", {
-        params: { page: 1, limit: 100 },
-      })
-      .then(
-        ({ data }) =>
-          data.data.users.find((user) => user.id === userId) ?? null,
-      ),
+    getAllUsers().then(
+      (users) => users.find((user) => user.id === userId) ?? null,
+    ),
 
   deleteUser: (userId: string) =>
     api.delete(`/users/${encodeURIComponent(userId)}`),
 
   updateUserRole: (userId: string, role: "USER" | "VENDOR") =>
     api
-      .patch(`/users/${encodeURIComponent(userId)}`, { role })
-      .then(({ data }) => data),
+      .patch<ApiEnvelope<{ user: AdminUser }>>(
+        `/users/${encodeURIComponent(userId)}`,
+        { role },
+      )
+      .then(({ data }) => data.data.user),
 
   setUserSuspended: (userId: string, isSuspended: boolean) =>
     api.patch(`/users/${encodeURIComponent(userId)}`, { isSuspended }),

@@ -57,7 +57,7 @@ export function AdminWorkspace({
   return (
     <div
       className={cn(
-        "min-h-screen bg-background transition-[padding] duration-200",
+        "min-h-screen bg-background transition-[padding] duration-200 print:min-h-0 print:!pl-0",
         contained &&
           "xl:flex xl:h-dvh xl:min-h-0 xl:flex-col xl:overflow-hidden",
         collapsed ? "lg:pl-20" : "lg:pl-64",
@@ -65,7 +65,7 @@ export function AdminWorkspace({
     >
       <div
         className={cn(
-          "fixed inset-y-0 left-0 hidden h-dvh overflow-hidden transition-[width] duration-200 lg:block",
+          "fixed inset-y-0 left-0 hidden h-dvh overflow-hidden transition-[width] duration-200 lg:block print:!hidden",
           collapsed ? "w-20" : "w-64",
         )}
       >

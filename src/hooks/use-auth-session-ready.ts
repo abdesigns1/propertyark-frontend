@@ -4,6 +4,7 @@ import { useEffect, useState, useSyncExternalStore } from "react";
 import { authService } from "@/services/auth.service";
 import { requestAccessTokenFromOpenTab } from "@/services/auth-session-channel";
 import { settingsService } from "@/services/settings.service";
+import { getSessionEpoch } from "@/services/auth-session-lifecycle";
 import { useAuthStore, type Role } from "@/store/auth.store";
 
 function accessTokenFrom(value: unknown): string | null {
@@ -39,6 +40,7 @@ export function restoreAuthSession() {
   if (sessionRestorePromise) return sessionRestorePromise;
 
   sessionRestorePromise = (async () => {
+    const sessionEpoch = getSessionEpoch();
     const current = useAuthStore.getState();
     if (current.isAuthenticated && current.role) {
       const openTabAccessToken = await requestAccessTokenFromOpenTab({
@@ -46,6 +48,7 @@ export function restoreAuthSession() {
         role: current.role,
       });
       if (openTabAccessToken) {
+        if (getSessionEpoch() !== sessionEpoch) return;
         current.setAccessToken(openTabAccessToken);
         return;
       }
@@ -60,6 +63,7 @@ export function restoreAuthSession() {
     if (!accessToken) {
       throw new Error("Refresh response did not include a token.");
     }
+    if (getSessionEpoch() !== sessionEpoch) return;
 
     const refreshedState = useAuthStore.getState();
 
@@ -72,6 +76,7 @@ export function restoreAuthSession() {
 
     const profile =
       await settingsService.getProfileWithAccessToken(accessToken);
+    if (getSessionEpoch() !== sessionEpoch) return;
     const role = profileRole(profile.role);
     if (!role) throw new Error("The restored session has an invalid role.");
 

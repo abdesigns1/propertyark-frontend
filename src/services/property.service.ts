@@ -539,16 +539,21 @@ function normalizeVendorPropertiesResponse(
 
 async function getFilteredAvailable(filters: AvailablePropertyFilters = {}) {
   const { listingTypes = [], propertyTypes = [], ...commonFilters } = filters;
-  const request = (listingType?: string, type?: string) =>
-    api.get<AvailablePropertiesResponse>("/properties/available", {
-      params: {
-        ...commonFilters,
-        listingType,
-        type,
-        // The UI owns pagination, so request the complete filtered collection.
-        limit: 1000,
-      },
-    });
+  const request = async (listingType?: string, type?: string) => {
+    const properties: PropertyApiItem[] = [];
+    let page = 1;
+    let totalPages = 1;
+    do {
+      const { data } = await api.get<AvailablePropertiesResponse>(
+        "/properties/available",
+        { params: { ...commonFilters, listingType, type, page, limit: 100 } },
+      );
+      properties.push(...data.data.properties);
+      totalPages = Math.max(1, data.data.pagination.pages);
+      page += 1;
+    } while (page <= totalPages);
+    return properties;
+  };
   const listingFilters = listingTypes.length ? listingTypes : [undefined];
   const typeFilters = propertyTypes.length ? propertyTypes : [undefined];
   const responses = await Promise.all(
@@ -557,8 +562,8 @@ async function getFilteredAvailable(filters: AvailablePropertyFilters = {}) {
     ),
   );
   const uniqueProperties = new Map<string, PropertyApiItem>();
-  responses.forEach(({ data }) =>
-    data.data.properties.forEach((property) =>
+  responses.forEach((properties) =>
+    properties.forEach((property) =>
       uniqueProperties.set(property.id, property),
     ),
   );

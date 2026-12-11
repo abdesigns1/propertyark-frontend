@@ -1,5 +1,9 @@
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
+import {
+  markSessionAsActive,
+  markSessionAsEnding,
+} from "@/services/auth-session-lifecycle";
 
 export const AUTH_STORAGE_KEY = "propertyark-auth-session";
 const ACCESS_TOKEN_SESSION_KEY = "propertyark-access-token";
@@ -25,6 +29,21 @@ function writeSessionAccessToken(accessToken: string | null) {
     }
   } catch {
     // Continue with the in-memory session when storage is unavailable.
+  }
+}
+
+function clearStoredBuyerBookings() {
+  if (typeof window === "undefined") return;
+  const prefix = "propertyark:buyer-shortlet-bookings:v1:";
+  for (const storage of [window.sessionStorage, window.localStorage]) {
+    try {
+      for (let index = storage.length - 1; index >= 0; index -= 1) {
+        const key = storage.key(index);
+        if (key?.startsWith(prefix)) storage.removeItem(key);
+      }
+    } catch {
+      // Storage may be disabled; session cleanup still proceeds.
+    }
   }
 }
 
@@ -65,6 +84,7 @@ export const useAuthStore = create<AuthState>()(
       user: null,
       isAuthenticated: false,
       setAuth: ({ accessToken = null, userId = null, role, user }) => {
+        markSessionAsActive();
         writeSessionAccessToken(accessToken);
         set((state) => ({
           accessToken,
@@ -83,7 +103,9 @@ export const useAuthStore = create<AuthState>()(
           user: state.user ? { ...state.user, ...payload } : state.user,
         })),
       clearAuth: () => {
+        markSessionAsEnding();
         writeSessionAccessToken(null);
+        clearStoredBuyerBookings();
         set({
           accessToken: null,
           userId: null,

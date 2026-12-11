@@ -6,6 +6,45 @@ function storageKey(accountKey: string) {
   return `${STORAGE_PREFIX}:${accountKey}`;
 }
 
+function bookingForStorage(booking: ShortletBooking): ShortletBooking {
+  const {
+    id,
+    guestName,
+    guestInitials,
+    propertyId,
+    propertyName,
+    checkIn,
+    checkOut,
+    nights,
+    amount,
+    status,
+    requestedAt,
+    userId,
+    adults,
+    children,
+    propertyImageUrl,
+    propertyLocation,
+  } = booking;
+  return {
+    id,
+    guestName,
+    guestInitials,
+    propertyId,
+    propertyName,
+    checkIn,
+    checkOut,
+    nights,
+    amount,
+    status,
+    requestedAt,
+    userId,
+    adults,
+    children,
+    propertyImageUrl,
+    propertyLocation,
+  };
+}
+
 function isStoredBooking(value: unknown): value is ShortletBooking {
   if (!value || typeof value !== "object") return false;
   const booking = value as Partial<ShortletBooking>;
@@ -21,10 +60,22 @@ export function getStoredBuyerBookings(accountKey: string) {
   if (typeof window === "undefined") return [];
 
   try {
+    const key = storageKey(accountKey);
+    const oldValue = window.localStorage.getItem(key);
     const stored = JSON.parse(
-      window.localStorage.getItem(storageKey(accountKey)) ?? "[]",
+      window.sessionStorage.getItem(key) ?? oldValue ?? "[]",
     );
-    return Array.isArray(stored) ? stored.filter(isStoredBooking) : [];
+    const bookings = Array.isArray(stored)
+      ? stored.filter(isStoredBooking).map(bookingForStorage)
+      : [];
+    if (oldValue !== null) {
+      try {
+        window.sessionStorage.setItem(key, JSON.stringify(bookings));
+      } finally {
+        window.localStorage.removeItem(key);
+      }
+    }
+    return bookings;
   } catch {
     return [];
   }
@@ -41,9 +92,9 @@ export function storeBuyerBooking(
   );
 
   try {
-    window.localStorage.setItem(
+    window.sessionStorage.setItem(
       storageKey(accountKey),
-      JSON.stringify([booking, ...bookings]),
+      JSON.stringify([bookingForStorage(booking), ...bookings]),
     );
   } catch {
     // The server request already succeeded; unavailable browser storage should
@@ -58,9 +109,9 @@ export function replaceStoredBuyerBookings(
   if (typeof window === "undefined") return;
 
   try {
-    window.localStorage.setItem(
+    window.sessionStorage.setItem(
       storageKey(accountKey),
-      JSON.stringify(bookings),
+      JSON.stringify(bookings.map(bookingForStorage)),
     );
   } catch {
     // Keep the server response usable even when browser storage is unavailable.

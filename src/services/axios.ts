@@ -1,11 +1,12 @@
 import axios, { AxiosError, InternalAxiosRequestConfig } from "axios";
-import { isSessionEnding } from "@/services/auth-session-lifecycle";
+import {
+  getSessionEpoch,
+  isSessionEnding,
+} from "@/services/auth-session-lifecycle";
 import { useAuthStore } from "@/store/auth.store";
+import { getBackendApiBaseUrl } from "@/lib/backend-url";
 
-const API_BASE_URL = (
-  process.env.NEXT_PUBLIC_API_BASE_URL ??
-  "https://propertyark-backend.onrender.com/api/v1"
-).replace(/\/+$/, "");
+const API_BASE_URL = getBackendApiBaseUrl();
 const AUTH_PROXY_BASE_URL = "/api/v1";
 
 function accessTokenFrom(value: unknown): string | null {
@@ -17,13 +18,16 @@ function accessTokenFrom(value: unknown): string | null {
 }
 
 export const api = axios.create({
-  baseURL: API_BASE_URL,
+  baseURL: API_BASE_URL ?? undefined,
   withCredentials: true, // sends the httpOnly refresh-token cookie
   timeout: 90_000,
 });
 
 // Attach access token to every request
 api.interceptors.request.use((config: InternalAxiosRequestConfig) => {
+  if (!API_BASE_URL) {
+    throw new Error("The backend API URL is missing or invalid.");
+  }
   const token = useAuthStore.getState().accessToken;
   if (token) {
     config.headers.Authorization = `Bearer ${token}`;
@@ -31,13 +35,42 @@ api.interceptors.request.use((config: InternalAxiosRequestConfig) => {
   return config;
 });
 
-// Single-flight refresh queue so parallel 401s don't each trigger a refresh
-let isRefreshing = false;
-let refreshQueue: Array<(token: string) => void> = [];
+// Requests from one session share a refresh, including its failure. A later
+// login must never reuse a refresh started by a previous session.
+let refreshFlight: { epoch: number; promise: Promise<string> } | null = null;
+
+function refreshAccessToken(epoch: number) {
+  if (refreshFlight?.epoch !== epoch) {
+    const promise = axios
+      .post(
+        `${AUTH_PROXY_BASE_URL}/auth/refresh`,
+        {},
+        {
+          withCredentials: true,
+          timeout: 90_000,
+        },
+      )
+      .then(({ data }) => {
+        const token = accessTokenFrom(data);
+        if (!token) {
+          throw new Error(
+            "The refresh response did not include an access token.",
+          );
+        }
+        return token;
+      })
+      .finally(() => {
+        if (refreshFlight?.promise === promise) refreshFlight = null;
+      });
+    refreshFlight = { epoch, promise };
+  }
+  return refreshFlight.promise;
+}
 
 api.interceptors.response.use(
   (response) => response,
   async (error: AxiosError) => {
+    if (!error.config) return Promise.reject(error);
     const originalRequest = error.config as InternalAxiosRequestConfig & {
       _retry?: boolean;
     };
@@ -65,46 +98,30 @@ api.interceptors.response.use(
     ) {
       originalRequest._retry = true;
 
-      if (isRefreshing) {
-        return new Promise((resolve) => {
-          refreshQueue.push((token: string) => {
-            originalRequest.headers.Authorization = `Bearer ${token}`;
-            resolve(api(originalRequest));
-          });
-        });
-      }
-
-      isRefreshing = true;
+      const sessionEpoch = getSessionEpoch();
+      let refreshedAccessToken: string;
       try {
-        const { data } = await axios.post(
-          `${AUTH_PROXY_BASE_URL}/auth/refresh`,
-          {},
-          { withCredentials: true, timeout: 90_000 },
-        );
-        const refreshedAccessToken = accessTokenFrom(data);
-        if (!refreshedAccessToken) {
-          throw new Error(
-            "The refresh response did not include an access token.",
-          );
+        refreshedAccessToken = await refreshAccessToken(sessionEpoch);
+        if (
+          getSessionEpoch() !== sessionEpoch ||
+          isSessionEnding() ||
+          !useAuthStore.getState().isAuthenticated
+        ) {
+          throw new Error("The authentication session ended during refresh.");
         }
-        useAuthStore.getState().setAccessToken(refreshedAccessToken);
-        refreshQueue.forEach((cb) => cb(refreshedAccessToken));
-        refreshQueue = [];
-        originalRequest.headers.Authorization = `Bearer ${refreshedAccessToken}`;
-        return api(originalRequest);
       } catch (refreshError) {
-        useAuthStore.getState().clearAuth();
-        // Keep admin routes inside the admin authentication flow. Falling back
-        // to the public login loses the intended admin destination and can
-        // incorrectly treat administrator credentials as a public session.
-        const isAdminRoute = window.location.pathname.startsWith("/admin");
-        const loginPath = isAdminRoute ? "/admin/login" : "/login";
-        const redirect = `${window.location.pathname}${window.location.search}`;
-        window.location.href = `${loginPath}?redirect=${encodeURIComponent(redirect)}`;
+        if (getSessionEpoch() === sessionEpoch) {
+          useAuthStore.getState().clearAuth();
+          const isAdminRoute = window.location.pathname.startsWith("/admin");
+          const loginPath = isAdminRoute ? "/admin/login" : "/login";
+          const redirect = `${window.location.pathname}${window.location.search}`;
+          window.location.href = `${loginPath}?redirect=${encodeURIComponent(redirect)}`;
+        }
         return Promise.reject(refreshError);
-      } finally {
-        isRefreshing = false;
       }
+      useAuthStore.getState().setAccessToken(refreshedAccessToken);
+      originalRequest.headers.Authorization = `Bearer ${refreshedAccessToken}`;
+      return api(originalRequest);
     }
 
     return Promise.reject(error);

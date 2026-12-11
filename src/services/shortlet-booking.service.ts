@@ -105,7 +105,8 @@ export interface BuyerShortletBookingsResult {
   };
 }
 
-export type ShortletBookingAction = "approve" | "check-in" | "cancel";
+export type ShortletBookingAction =
+  "approve" | "check-in" | "check-out" | "cancel";
 export type ShortletPaymentMethod = "CASH" | "TRANSFER";
 
 export interface CreateShortletBookingInput {

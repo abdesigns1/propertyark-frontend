@@ -3,7 +3,7 @@ import { Navbar } from "@/components/shared/navbar";
 import { Breadcrumb } from "@/components/shared/breadcrumb";
 import { Footer } from "@/components/shared/footer";
 import { ShortletBookingForm } from "@/features/properties/components/shortlet-booking-form";
-import { getAvailablePropertiesServer } from "@/features/properties/server/get-available-properties";
+import { getAllAvailablePropertiesServer } from "@/features/properties/server/get-available-properties";
 import { CONTAINER, cn } from "@/lib/utils";
 
 export default async function ShortletBookingPage({
@@ -20,7 +20,7 @@ export default async function ShortletBookingPage({
   }>;
 }) {
   const [{ id }, query] = await Promise.all([params, searchParams]);
-  const { properties } = await getAvailablePropertiesServer();
+  const properties = await getAllAvailablePropertiesServer();
   const property = properties.find(
     (item) => item.id === id && item.purpose === "shortlet",
   );

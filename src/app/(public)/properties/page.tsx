@@ -394,6 +394,12 @@ function PropertiesContent() {
 
   function handleFiltersReset() {
     setSearchQuery("");
+    setFilters(
+      pathname === "/shortlets"
+        ? { ...DEFAULT_FILTERS, types: ["Shortlet"] }
+        : DEFAULT_FILTERS,
+    );
+    setPage(1);
     void queryClient.invalidateQueries({
       queryKey: ["properties", "available"],
     });

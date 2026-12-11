@@ -133,5 +133,6 @@ export const authService = {
       )
       .then(({ data }) => data),
 
-  logout: () => api.post("/auth/logout", {}, { baseURL: "/api/v1" }),
+  logout: () =>
+    api.post("/auth/logout", {}, { baseURL: "/api/v1", timeout: 8_000 }),
 };

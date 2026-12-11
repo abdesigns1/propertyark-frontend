@@ -35,6 +35,7 @@ export function useUpdateShortletBooking() {
       const message = {
         approve: "Booking approved successfully.",
         "check-in": "Guest checked in successfully.",
+        "check-out": "Guest checked out successfully.",
         cancel: "Booking cancelled successfully.",
       }[variables.action];
       toast.success(message);

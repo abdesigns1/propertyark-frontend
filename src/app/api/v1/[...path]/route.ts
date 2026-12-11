@@ -1,4 +1,5 @@
 import type { NextRequest } from "next/server";
+import { getBackendApiBaseUrl } from "@/lib/backend-url";
 import {
   API_RATE_LIMITS,
   appendRateLimitHeaders,
@@ -29,10 +30,10 @@ async function proxyRequest(
   request: NextRequest,
   { params }: { params: Promise<{ path: string[] }> },
 ) {
-  const apiBaseUrl = process.env.NEXT_PUBLIC_API_BASE_URL;
+  const apiBaseUrl = getBackendApiBaseUrl();
   if (!apiBaseUrl) {
     return Response.json(
-      { message: "The backend API is not configured." },
+      { message: "The backend API URL is missing or invalid." },
       { status: 500 },
     );
   }

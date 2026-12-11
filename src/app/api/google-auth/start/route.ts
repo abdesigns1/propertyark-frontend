@@ -1,5 +1,6 @@
 import type { NextRequest } from "next/server";
 import { NextResponse } from "next/server";
+import { getBackendApiBaseUrl } from "@/lib/backend-url";
 
 const GOOGLE_ACCOUNTS_HOST = "accounts.google.com";
 
@@ -12,7 +13,7 @@ function loginErrorRedirect(request: NextRequest) {
 export async function GET(request: NextRequest) {
   const requestedRole = request.nextUrl.searchParams.get("role")?.toUpperCase();
   const role = requestedRole === "VENDOR" ? "VENDOR" : "USER";
-  const apiBaseUrl = process.env.NEXT_PUBLIC_API_BASE_URL?.replace(/\/+$/, "");
+  const apiBaseUrl = getBackendApiBaseUrl();
 
   if (!apiBaseUrl) return loginErrorRedirect(request);
 

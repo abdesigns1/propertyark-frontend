@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
-import { GoogleAnalytics } from "@next/third-parties/google";
+import Script from "next/script";
+import { GoogleAnalyticsGate } from "@/components/shared/google-analytics-gate";
 import { QueryProvider } from "@/providers/query-provider";
 import { AuthSessionProvider } from "@/providers/auth-session-provider";
 import { BackToTopButton } from "@/components/shared/back-to-top";
@@ -127,6 +128,12 @@ export default function RootLayout({
       suppressHydrationWarning
     >
       <head>
+        <Script id="scrub-google-callback-url" strategy="beforeInteractive">
+          {`if (location.pathname === '/auth/callback') {
+            window.__propertyArkGoogleCallback = location.search;
+            history.replaceState(null, '', location.pathname + location.hash);
+          }`}
+        </Script>
         <script
           id="propertyark-organization-schema"
           type="application/ld+json"
@@ -154,7 +161,9 @@ export default function RootLayout({
           </AuthSessionProvider>
         </QueryProvider>
       </body>
-      {googleAnalyticsId ? <GoogleAnalytics gaId={googleAnalyticsId} /> : null}
+      {googleAnalyticsId ? (
+        <GoogleAnalyticsGate gaId={googleAnalyticsId} />
+      ) : null}
     </html>
   );
 }

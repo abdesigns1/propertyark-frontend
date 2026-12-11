@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname } from "next/navigation";
 import { LogOut, PanelLeftClose, PanelLeftOpen } from "lucide-react";
 import { PropertyArkMark } from "@/components/admin/propertyark-mark";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
@@ -11,6 +11,7 @@ import { adminNavigation } from "@/features/admin/data/dashboard-data";
 import { adminDisplayIdentity } from "@/features/admin/lib/admin-identity";
 import { canAccessAdminNavigationItem } from "@/features/admin/lib/admin-access";
 import { useAdminNotificationIndicators } from "@/features/admin/hooks/use-admin-notification-indicators";
+import { useAdminLogout } from "@/features/admin/hooks/use-admin-logout";
 import { useAuthStore } from "@/store/auth.store";
 import { cn } from "@/lib/utils";
 
@@ -25,11 +26,10 @@ export function AdminSidebar({
   onCollapsedChange?: (collapsed: boolean) => void;
   indicatorsEnabled?: boolean;
 }) {
-  const router = useRouter();
   const pathname = usePathname();
   const user = useAuthStore((state) => state.user);
   const role = useAuthStore((state) => state.role);
-  const clearAuth = useAuthStore((state) => state.clearAuth);
+  const { logout, isLoggingOut } = useAdminLogout();
   const identity = adminDisplayIdentity(user, role);
   const indicators = useAdminNotificationIndicators(indicatorsEnabled);
   const visibleNavigation = adminNavigation.filter(({ href }) =>
@@ -131,10 +131,8 @@ export function AdminSidebar({
             "text-white hover:bg-white/10 hover:text-white",
             collapsed && "hidden",
           )}
-          onClick={() => {
-            clearAuth();
-            router.replace("/admin/login");
-          }}
+          onClick={() => void logout()}
+          disabled={isLoggingOut}
         >
           <LogOut />
         </Button>

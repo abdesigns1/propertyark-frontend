@@ -7,13 +7,7 @@ import Link from "next/link";
 import { showPropertyImageFallback } from "@/features/properties/utils/normalize-property-response";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { differenceInCalendarDays, format } from "date-fns";
-import {
-  Banknote,
-  CheckCircle2,
-  LoaderCircle,
-  MapPin,
-  WalletCards,
-} from "lucide-react";
+import { Banknote, CheckCircle2, LoaderCircle, MapPin } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import {
@@ -86,8 +80,7 @@ export function ShortletBookingForm({
     [checkIn, checkOut],
   );
   const subtotal = property.price * nights;
-  const serviceFee = Math.round(subtotal * 0.05);
-  const total = subtotal + serviceFee;
+  const total = subtotal;
 
   const booking = useMutation({
     mutationFn: (input: CreateShortletBookingInput) =>
@@ -151,7 +144,7 @@ export function ShortletBookingForm({
       return;
     }
     if (!paymentMethod) {
-      toast.error("Choose Cash or Transfer to continue.");
+      toast.error("Choose Cash to continue.");
       return;
     }
     if (adults < 1 || guests > 10) {
@@ -198,13 +191,6 @@ export function ShortletBookingForm({
               <Link href="/buyer/shortlet-bookings">Track this booking</Link>
             </Button>
           ) : null}
-          {paymentMethod === "TRANSFER" && (
-            <p className="max-w-md text-sm text-muted-foreground">
-              Online transfer payment will be enabled when the payment gateway
-              is available. Until then, the vendor must approve this request
-              manually.
-            </p>
-          )}
         </CardContent>
       </Card>
     );
@@ -327,10 +313,11 @@ export function ShortletBookingForm({
 
         <FieldSet>
           <FieldLegend className="text-2xl font-semibold">
-            Payment method
+            Payment after approval
           </FieldLegend>
           <FieldDescription>
-            Cash and Transfer bookings currently require vendor approval.
+            No payment is collected when you send this request. The vendor must
+            approve it first.
           </FieldDescription>
           <Field>
             <ToggleGroup
@@ -339,19 +326,13 @@ export function ShortletBookingForm({
               onValueChange={(value) =>
                 value && setPaymentMethod(value as ShortletPaymentMethod)
               }
-              className="h-auto w-full flex-col gap-3 bg-transparent p-0 sm:flex-row"
+              className="h-auto w-full bg-transparent p-0"
             >
               <PaymentOption
                 value="CASH"
                 icon={Banknote}
                 title="Cash"
-                description="Pay according to the vendor's instructions after approval."
-              />
-              <PaymentOption
-                value="TRANSFER"
-                icon={WalletCards}
-                title="Transfer"
-                description="Online payment will be added when the gateway is available."
+                description="Arrange payment with the vendor after approval."
               />
             </ToggleGroup>
           </Field>
@@ -400,7 +381,6 @@ export function ShortletBookingForm({
               label={`₦${property.price.toLocaleString()} × ${nights} nights`}
               value={subtotal}
             />
-            <SummaryLine label="Service fee" value={serviceFee} />
             <Separator />
             <div className="flex justify-between text-base font-bold">
               <span>Total</span>

@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef } from "react";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useRouter } from "next/navigation";
 import { useQueryClient } from "@tanstack/react-query";
 import { LoaderCircle } from "lucide-react";
 import { toast } from "sonner";
@@ -29,7 +29,6 @@ function parseGoogleUser(value: string) {
 
 export function GoogleAuthCallback() {
   const router = useRouter();
-  const searchParams = useSearchParams();
   const queryClient = useQueryClient();
   const setAuth = useAuthStore((state) => state.setAuth);
   const clearAuth = useAuthStore((state) => state.clearAuth);
@@ -39,6 +38,16 @@ export function GoogleAuthCallback() {
     if (handled.current) return;
     handled.current = true;
 
+    const callbackWindow = window as typeof window & {
+      __propertyArkGoogleCallback?: string;
+    };
+    const callbackQuery =
+      callbackWindow.__propertyArkGoogleCallback ?? window.location.search;
+    delete callbackWindow.__propertyArkGoogleCallback;
+    if (window.location.search) {
+      window.history.replaceState(null, "", window.location.pathname);
+    }
+    const searchParams = new URLSearchParams(callbackQuery);
     const token = searchParams.get("token") ?? searchParams.get("accessToken");
     const serializedUser = searchParams.get("user");
     const backendError =
@@ -138,7 +147,7 @@ export function GoogleAuthCallback() {
     }
 
     void completeGoogleAuthentication(token, serializedUser);
-  }, [clearAuth, queryClient, router, searchParams, setAuth]);
+  }, [clearAuth, queryClient, router, setAuth]);
 
   return (
     <main className="flex min-h-screen items-center justify-center bg-background px-6">

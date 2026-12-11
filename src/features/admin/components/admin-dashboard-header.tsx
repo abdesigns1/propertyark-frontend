@@ -38,6 +38,7 @@ import {
 } from "@/components/ui/sheet";
 import { adminDisplayIdentity } from "@/features/admin/lib/admin-identity";
 import { useAdminNotificationIndicators } from "@/features/admin/hooks/use-admin-notification-indicators";
+import { useAdminLogout } from "@/features/admin/hooks/use-admin-logout";
 import { useAuthStore } from "@/store/auth.store";
 
 export function AdminDashboardHeader() {
@@ -45,15 +46,10 @@ export function AdminDashboardHeader() {
   const router = useRouter();
   const user = useAuthStore((state) => state.user);
   const role = useAuthStore((state) => state.role);
-  const clearAuth = useAuthStore((state) => state.clearAuth);
+  const { logout: handleLogout, isLoggingOut } = useAdminLogout();
   const identity = adminDisplayIdentity(user, role);
   const { notificationTotal } = useAdminNotificationIndicators();
   const isAdmin = role === "admin";
-
-  function handleLogout() {
-    clearAuth();
-    router.replace("/admin/login");
-  }
 
   return (
     <header className="sticky top-0 z-30 flex h-16 shrink-0 items-center gap-4 border-b bg-background/95 px-4 backdrop-blur sm:px-6 print:hidden">
@@ -170,7 +166,11 @@ export function AdminDashboardHeader() {
             </DropdownMenuGroup>
             <DropdownMenuSeparator />
             <DropdownMenuGroup>
-              <DropdownMenuItem variant="destructive" onSelect={handleLogout}>
+              <DropdownMenuItem
+                variant="destructive"
+                disabled={isLoggingOut}
+                onSelect={() => void handleLogout()}
+              >
                 <LogOut />
                 Log out
               </DropdownMenuItem>

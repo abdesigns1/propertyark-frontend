@@ -12,12 +12,10 @@ import {
   CircleCheck,
   Download,
   MoreHorizontal,
-  Plus,
   Search,
   UserRoundCheck,
   X,
 } from "lucide-react";
-import { toast } from "sonner";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -29,7 +27,6 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
-import { Field, FieldGroup, FieldLabel } from "@/components/ui/field";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -42,7 +39,6 @@ import {
   InputGroupAddon,
   InputGroupInput,
 } from "@/components/ui/input-group";
-import { Input } from "@/components/ui/input";
 import {
   Select,
   SelectContent,
@@ -327,6 +323,7 @@ function BookingDetailsSheet({
   onAccept,
   onReject,
   onCheckIn,
+  onCheckOut,
   isUpdating,
 }: {
   booking: ShortletBooking;
@@ -335,6 +332,7 @@ function BookingDetailsSheet({
   onAccept: (bookingId: string) => void;
   onReject: (bookingId: string) => void;
   onCheckIn: (bookingId: string) => void;
+  onCheckOut: (bookingId: string) => void;
   isUpdating: boolean;
 }) {
   const nightlyRate = booking.nights ? booking.amount / booking.nights : 0;
@@ -485,6 +483,17 @@ function BookingDetailsSheet({
                 disabled={isUpdating}
               >
                 Check In Guest
+              </Button>
+            </div>
+          ) : booking.status === "CHECKED_IN" ? (
+            <div className="col-span-full flex items-center justify-between gap-3">
+              <BookingStatusBadge status={booking.status} />
+              <Button
+                size="lg"
+                onClick={() => onCheckOut(booking.id)}
+                disabled={isUpdating}
+              >
+                Check Out Guest
               </Button>
             </div>
           ) : (
@@ -767,13 +776,9 @@ export function ShortletBookingManagement() {
   const vendorProperties = useVendorProperties();
   const updateBooking = useUpdateShortletBooking();
   const calendarRef = useRef<HTMLDivElement>(null);
-  const availabilityRef = useRef<HTMLDivElement>(null);
   const [search, setSearch] = useState("");
   const [status, setStatus] = useState("ALL");
   const [propertyId, setPropertyId] = useState("ALL");
-  const [availabilityProperty, setAvailabilityProperty] = useState("");
-  const [fromDate, setFromDate] = useState("");
-  const [toDate, setToDate] = useState("");
   const [selectedBookingId, setSelectedBookingId] = useState<string | null>(
     null,
   );
@@ -865,6 +870,10 @@ export function ShortletBookingManagement() {
     updateBooking.mutate({ bookingId, action: "check-in" });
   }
 
+  function checkOutBooking(bookingId: string) {
+    updateBooking.mutate({ bookingId, action: "check-out" });
+  }
+
   function exportCsv() {
     const rows = [
       [
@@ -903,18 +912,6 @@ export function ShortletBookingManagement() {
     URL.revokeObjectURL(url);
   }
 
-  function updateAvailability(action: "block" | "unblock") {
-    if (!availabilityProperty || !fromDate || !toDate) {
-      toast.error("Select a property and date range first.");
-      return;
-    }
-    toast.success(
-      action === "block"
-        ? "Selected dates have been blocked."
-        : "Selected dates are now available.",
-    );
-  }
-
   return (
     <div className="mx-auto flex w-full max-w-[1500px] flex-col gap-7 pb-12">
       <header className="flex flex-col gap-5 sm:flex-row sm:items-start sm:justify-between">
@@ -938,16 +935,6 @@ export function ShortletBookingManagement() {
           >
             <CalendarDays data-icon="inline-start" />
             View Calendar
-          </Button>
-          <Button
-            size="lg"
-            className="h-14 min-w-36"
-            onClick={() =>
-              availabilityRef.current?.scrollIntoView({ behavior: "smooth" })
-            }
-          >
-            <Plus data-icon="inline-start" />
-            Add Availability
           </Button>
         </div>
       </header>
@@ -1063,72 +1050,6 @@ export function ShortletBookingManagement() {
         </div>
 
         <aside className="flex flex-col gap-6">
-          <div ref={availabilityRef}>
-            <Card className="shadow-sm">
-              <CardHeader>
-                <CardTitle>Quick Availability</CardTitle>
-              </CardHeader>
-              <CardContent>
-                <FieldGroup>
-                  <Field>
-                    <FieldLabel>Property</FieldLabel>
-                    <Select
-                      value={availabilityProperty}
-                      onValueChange={setAvailabilityProperty}
-                    >
-                      <SelectTrigger className="h-11 w-full">
-                        <SelectValue placeholder="Select property" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectGroup>
-                          {properties.map((property) => (
-                            <SelectItem key={property.id} value={property.id}>
-                              {property.name}
-                            </SelectItem>
-                          ))}
-                        </SelectGroup>
-                      </SelectContent>
-                    </Select>
-                  </Field>
-                  <div className="grid grid-cols-2 gap-3">
-                    <Field>
-                      <FieldLabel htmlFor="availability-from">From</FieldLabel>
-                      <Input
-                        id="availability-from"
-                        type="date"
-                        value={fromDate}
-                        onChange={(event) => setFromDate(event.target.value)}
-                      />
-                    </Field>
-                    <Field>
-                      <FieldLabel htmlFor="availability-to">To</FieldLabel>
-                      <Input
-                        id="availability-to"
-                        type="date"
-                        value={toDate}
-                        onChange={(event) => setToDate(event.target.value)}
-                      />
-                    </Field>
-                  </div>
-                  <div className="grid grid-cols-2 gap-2">
-                    <Button
-                      variant="secondary"
-                      onClick={() => updateAvailability("block")}
-                    >
-                      Block Dates
-                    </Button>
-                    <Button
-                      variant="outline"
-                      onClick={() => updateAvailability("unblock")}
-                    >
-                      Unblock
-                    </Button>
-                  </div>
-                </FieldGroup>
-              </CardContent>
-            </Card>
-          </div>
-
           <Card className="shadow-sm">
             <CardHeader>
               <CardTitle>Recent Activities</CardTitle>
@@ -1180,6 +1101,7 @@ export function ShortletBookingManagement() {
           onAccept={confirmBooking}
           onReject={rejectBooking}
           onCheckIn={checkInBooking}
+          onCheckOut={checkOutBooking}
           isUpdating={updateBooking.isPending}
         />
       ) : null}

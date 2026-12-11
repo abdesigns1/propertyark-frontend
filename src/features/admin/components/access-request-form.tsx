@@ -47,7 +47,6 @@ export function AccessRequestForm() {
     register,
     control,
     handleSubmit,
-    reset,
     formState: { errors, isSubmitting },
   } = useForm<AccessRequestValues>({
     resolver: zodResolver(accessRequestSchema),
@@ -70,8 +69,7 @@ export function AccessRequestForm() {
       `mailto:technical@propertyark.com?subject=${subject}&body=${body}`,
       "_self",
     );
-    toast.success("Your request has been prepared for the technical team.");
-    reset();
+    toast.info("An email draft has opened. Send it to submit your request.");
   }
 
   return (
@@ -79,7 +77,7 @@ export function AccessRequestForm() {
       <CardHeader>
         <CardTitle className="text-2xl">Request Access</CardTitle>
         <CardDescription>
-          Complete the form below to initiate your admin request.
+          Complete the form below to prepare an email to the technical team.
         </CardDescription>
       </CardHeader>
       <CardContent>
@@ -150,12 +148,12 @@ export function AccessRequestForm() {
             <aside className="flex gap-3 rounded-lg bg-secondary/15 p-4 text-sm leading-5 text-muted-foreground">
               <ShieldCheck className="mt-0.5 shrink-0 text-secondary" />
               <p>
-                All requests are logged for security auditing. Access is subject
-                to the Internal Security Policy.
+                Your request is submitted only after you send the email. Access
+                is subject to review by the technical team.
               </p>
             </aside>
             <Button type="submit" disabled={isSubmitting} className="h-12">
-              Submit Request
+              Open Email Draft
               <Send data-icon="inline-end" />
             </Button>
           </FieldGroup>

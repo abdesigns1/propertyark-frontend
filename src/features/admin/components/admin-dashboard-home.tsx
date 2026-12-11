@@ -12,6 +12,7 @@ import {
   ChevronRight,
   Clock3,
   Download,
+  Eye,
   HelpCircle,
   House,
   LayoutDashboard,
@@ -28,6 +29,7 @@ import {
 import { Bar, CartesianGrid, ComposedChart, XAxis, YAxis } from "recharts";
 import { AdminCreateStaffDialog } from "@/features/admin/components/admin-create-staff-dialog";
 import { AdminSidebar } from "@/features/admin/components/admin-sidebar";
+import { useAdminLogout } from "@/features/admin/hooks/use-admin-logout";
 import { AdminStatCard } from "@/features/admin/components/admin-stat-card";
 import {
   useAdminDashboard,
@@ -85,7 +87,6 @@ import {
   Pagination,
   PaginationContent,
   PaginationItem,
-  PaginationLink,
 } from "@/components/ui/pagination";
 import {
   Sheet,
@@ -264,13 +265,8 @@ function DashboardHeader({
   const router = useRouter();
   const user = useAuthStore((state) => state.user);
   const role = useAuthStore((state) => state.role);
-  const clearAuth = useAuthStore((state) => state.clearAuth);
+  const { logout: handleLogout, isLoggingOut } = useAdminLogout();
   const identity = adminDisplayIdentity(user, role);
-
-  function handleLogout() {
-    clearAuth();
-    router.replace("/admin/login");
-  }
 
   return (
     <header className="sticky top-0 z-30 flex h-16 items-center gap-4 border-b bg-background/95 px-4 backdrop-blur sm:px-6">
@@ -366,7 +362,11 @@ function DashboardHeader({
             </DropdownMenuGroup>
             <DropdownMenuSeparator />
             <DropdownMenuGroup>
-              <DropdownMenuItem variant="destructive" onSelect={handleLogout}>
+              <DropdownMenuItem
+                variant="destructive"
+                disabled={isLoggingOut}
+                onSelect={() => void handleLogout()}
+              >
                 <LogOut />
                 Log out
               </DropdownMenuItem>
@@ -778,12 +778,14 @@ function PropertiesTable({
 }: {
   properties?: AdminProperty[];
 }) {
-  const rows = properties.slice(0, 6);
+  const [page, setPage] = useState(1);
+  const pageSize = 8;
+  const pages = Math.max(1, Math.ceil(properties.length / pageSize));
+  const currentPage = Math.min(page, pages);
+  const start = (currentPage - 1) * pageSize;
+  const rows = properties.slice(start, start + pageSize);
   return (
-    <Card
-      id="properties"
-      className="flex min-h-0 flex-1 flex-col overflow-hidden py-0"
-    >
+    <Card id="properties" className="min-w-0 gap-0 overflow-hidden py-0">
       <CardHeader className="border-b py-5">
         <CardTitle className="text-xl">Property Management</CardTitle>
         <CardAction>
@@ -793,15 +795,21 @@ function PropertiesTable({
         </CardAction>
       </CardHeader>
       <CardContent className="p-0">
-        <Table className="min-w-[720px] table-fixed">
+        <Table className="min-w-[580px] table-fixed">
           <TableHeader className="bg-primary/5">
             <TableRow>
-              <TableHead className="h-12 w-[30%] pl-5">Listing name</TableHead>
-              <TableHead className="w-[16%]">Vendor</TableHead>
-              <TableHead className="w-[20%]">Location</TableHead>
-              <TableHead className="w-[14%]">Price</TableHead>
-              <TableHead className="w-[11%]">Status</TableHead>
-              <TableHead className="w-[9%] pr-5 text-right">Actions</TableHead>
+              <TableHead className="h-12 w-[30%] pl-5 2xl:w-[23%]">
+                Listing name
+              </TableHead>
+              <TableHead className="hidden w-[14%] 2xl:table-cell">
+                Vendor
+              </TableHead>
+              <TableHead className="w-[22%] 2xl:w-[18%]">Location</TableHead>
+              <TableHead className="w-[19%] 2xl:w-[18%]">Price</TableHead>
+              <TableHead className="w-[15%] 2xl:w-[14%]">Status</TableHead>
+              <TableHead className="w-[14%] pr-5 text-right 2xl:w-[13%]">
+                Actions
+              </TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -822,8 +830,11 @@ function PropertiesTable({
                     >
                       {property.name}
                     </p>
+                    <p className="mt-1 truncate text-xs text-muted-foreground 2xl:hidden">
+                      {property.vendor?.fullName || "Unknown vendor"}
+                    </p>
                   </TableCell>
-                  <TableCell className="max-w-36 whitespace-normal">
+                  <TableCell className="hidden max-w-36 whitespace-normal 2xl:table-cell">
                     {property.vendor?.fullName || "—"}
                   </TableCell>
                   <TableCell className="max-w-44 whitespace-normal">
@@ -851,12 +862,16 @@ function PropertiesTable({
                     </Badge>
                   </TableCell>
                   <TableCell className="pr-5 text-right">
-                    <Button size="sm" asChild>
+                    <Button size="sm" className="px-2 2xl:px-3" asChild>
                       <Link
                         href={`/admin/properties/${property.id}`}
                         prefetch={false}
+                        aria-label={`${pending ? "Review" : "View"} ${property.name}`}
                       >
-                        {pending ? "Review" : "View"}
+                        <Eye data-icon="inline-start" className="2xl:hidden" />
+                        <span className="hidden 2xl:inline">
+                          {pending ? "Review" : "View"}
+                        </span>
                       </Link>
                     </Button>
                   </TableCell>
@@ -866,25 +881,56 @@ function PropertiesTable({
           </TableBody>
         </Table>
       </CardContent>
-      <CardFooter className="mt-auto justify-between bg-surface/50 py-4 text-xs text-muted-foreground">
+      <CardFooter className="flex-wrap justify-between gap-3 border-t bg-surface/50 py-4 text-xs text-muted-foreground">
         <span>
-          Showing 1 to {rows.length} of {properties.length} entries
+          Showing {rows.length ? start + 1 : 0} to {start + rows.length} of{" "}
+          {properties.length} entries
         </span>
-        <Pagination className="mx-0 w-auto">
-          <PaginationContent>
-            <PaginationItem>
-              <PaginationLink href="#properties" isActive>
-                1
-              </PaginationLink>
-            </PaginationItem>
-            <PaginationItem>
-              <PaginationLink href="#properties">2</PaginationLink>
-            </PaginationItem>
-            <PaginationItem>
-              <PaginationLink href="#properties">3</PaginationLink>
-            </PaginationItem>
-          </PaginationContent>
-        </Pagination>
+        {pages > 1 && (
+          <Pagination className="mx-0 w-auto">
+            <PaginationContent>
+              <PaginationItem>
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  aria-label="Previous property page"
+                  disabled={currentPage === 1}
+                  onClick={() => setPage(currentPage - 1)}
+                >
+                  <ChevronLeft />
+                </Button>
+              </PaginationItem>
+              {Array.from({ length: pages }, (_, index) => index + 1).map(
+                (pageNumber) => (
+                  <PaginationItem key={pageNumber}>
+                    <Button
+                      variant={currentPage === pageNumber ? "outline" : "ghost"}
+                      size="icon-sm"
+                      aria-label={`Property page ${pageNumber}`}
+                      aria-current={
+                        currentPage === pageNumber ? "page" : undefined
+                      }
+                      onClick={() => setPage(pageNumber)}
+                    >
+                      {pageNumber}
+                    </Button>
+                  </PaginationItem>
+                ),
+              )}
+              <PaginationItem>
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  aria-label="Next property page"
+                  disabled={currentPage === pages}
+                  onClick={() => setPage(currentPage + 1)}
+                >
+                  <ChevronRight />
+                </Button>
+              </PaginationItem>
+            </PaginationContent>
+          </Pagination>
+        )}
       </CardFooter>
     </Card>
   );
@@ -1376,7 +1422,7 @@ export function AdminDashboardHome() {
               />
             </section>
             <section className="mt-5 grid gap-5 xl:grid-cols-[minmax(0,2fr)_minmax(280px,0.95fr)]">
-              <div className="flex h-full min-w-0 flex-col gap-5">
+              <div className="flex min-w-0 flex-col gap-5 self-start">
                 <GrowthChart
                   data={dashboard.data?.growthRevenue}
                   history={growthHistory.data}

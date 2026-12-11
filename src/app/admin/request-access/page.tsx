@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Image from "next/image";
-import { BadgeCheck, Building2, ShieldCheck } from "lucide-react";
+import { MailCheck, Send, ShieldCheck } from "lucide-react";
 import { AccessRequestForm } from "@/features/admin/components/access-request-form";
 import { Navbar } from "@/components/shared/navbar";
 import { Footer } from "@/components/shared/footer";
@@ -11,19 +11,19 @@ export const metadata: Metadata = {
 
 const steps = [
   {
-    icon: BadgeCheck,
-    title: "Identity Verification",
-    copy: "Your staff ID and department are verified against the HR database.",
-  },
-  {
     icon: ShieldCheck,
-    title: "Admin Review",
-    copy: "Your request will be reviewed by a super administrator within 24 hours.",
+    title: "Complete the form",
+    copy: "Enter your staff details and explain why you need access.",
   },
   {
-    icon: Building2,
-    title: "Onboarding",
-    copy: "Once approved, you'll receive a secure setup link and training modules.",
+    icon: Send,
+    title: "Send the email",
+    copy: "The form opens an email draft. Send it from your email app to submit your request.",
+  },
+  {
+    icon: MailCheck,
+    title: "Await a reply",
+    copy: "The technical team will contact you about the next steps.",
   },
 ];
 

@@ -34,7 +34,7 @@ export const VIDEO_GUIDES: VideoGuide[] = [
     category: "Vendor guide",
   },
   {
-    title: "How to List a Shortlet Property on PropertyArk",
+    title: "How to List a Shortlet Property in Nigeria on PropertyArk",
     description:
       "Do you have a shortlet apartment you want to showcase to potential guests.",
     youtubeUrl: "https://youtu.be/J80BpSRxlQM?si=a5paCGMkazcEYPNc",

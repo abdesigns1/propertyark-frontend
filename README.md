@@ -1,4 +1,6 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# PropertyArk Frontend
+
+PropertyArk's web application is built with [Next.js](https://nextjs.org), React, and TypeScript.
 
 ## Getting Started
 

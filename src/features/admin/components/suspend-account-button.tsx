@@ -5,6 +5,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Ban, LoaderCircle, RotateCcw } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { Textarea } from "@/components/ui/textarea";
 import { AdminActionDialog } from "@/features/admin/components/admin-action-dialog";
 import { isUserSuspended } from "@/features/admin/lib/user-display";
 import { getApiErrorMessage } from "@/services/api-error";
@@ -15,10 +16,15 @@ import {
   type AdminUsersPageData,
 } from "@/services/admin.service";
 
-function withSuspension(user: AdminUser, isSuspended: boolean): AdminUser {
+function withSuspension(
+  user: AdminUser,
+  isSuspended: boolean,
+  reason?: string,
+): AdminUser {
   return {
     ...user,
     isSuspended,
+    suspensionReason: isSuspended ? reason?.trim() || null : null,
     status: isSuspended
       ? "SUSPENDED"
       : user.status?.trim().toUpperCase() === "SUSPENDED"
@@ -30,6 +36,7 @@ function withSuspension(user: AdminUser, isSuspended: boolean): AdminUser {
 export function SuspendAccountButton({ user }: { user: AdminUser }) {
   const queryClient = useQueryClient();
   const [open, setOpen] = useState(false);
+  const [reason, setReason] = useState("");
   const suspended = isUserSuspended(user);
   const nextSuspended = !suspended;
   const action = nextSuspended ? "Suspend" : "Restore";
@@ -38,18 +45,26 @@ export function SuspendAccountButton({ user }: { user: AdminUser }) {
   const accountType = user.role.toUpperCase() === "VENDOR" ? "vendor" : "user";
 
   const updateSuspension = useMutation({
-    mutationFn: () => adminService.setUserSuspended(user.id, nextSuspended),
+    mutationFn: () =>
+      adminService.setUserSuspended(user.id, nextSuspended, reason),
     onSuccess: () => {
       queryClient.setQueryData<AdminUser | null>(
         ["admin", "user", user.id],
-        (current) => current && withSuspension(current, nextSuspended),
+        (current) => current && withSuspension(current, nextSuspended, reason),
       );
-      queryClient.setQueryData<AdminUser[]>(
-        ["admin", "users", "filter-source"],
-        (current) =>
-          current?.map((item) =>
-            item.id === user.id ? withSuspension(item, nextSuspended) : item,
-          ),
+      queryClient.setQueryData<
+        Awaited<ReturnType<typeof adminService.getAllUsersWithSuspension>>
+      >(["admin", "users", "filter-source"], (current) =>
+        current && Array.isArray(current.users)
+          ? {
+              ...current,
+              users: current.users.map((item) =>
+                item.id === user.id
+                  ? withSuspension(item, nextSuspended, reason)
+                  : item,
+              ),
+            }
+          : current,
       );
       queryClient.setQueriesData<AdminUsersPageData>(
         {
@@ -61,7 +76,9 @@ export function SuspendAccountButton({ user }: { user: AdminUser }) {
           current && {
             ...current,
             users: current.users.map((item) =>
-              item.id === user.id ? withSuspension(item, nextSuspended) : item,
+              item.id === user.id
+                ? withSuspension(item, nextSuspended, reason)
+                : item,
             ),
           },
       );
@@ -71,11 +88,22 @@ export function SuspendAccountButton({ user }: { user: AdminUser }) {
         (current) =>
           current && {
             ...current,
-            suspended: current.suspended + change,
-            active: current.active - (user.isVerified ? change : 0),
+            suspended:
+              current.suspended === undefined
+                ? undefined
+                : current.suspended + change,
+            active:
+              current.active === undefined
+                ? undefined
+                : current.active - (user.isVerified ? change : 0),
           },
       );
+      void queryClient.invalidateQueries({ queryKey: ["admin", "users"] });
+      void queryClient.invalidateQueries({
+        queryKey: ["admin", "user", user.id],
+      });
       setOpen(false);
+      setReason("");
       toast.success(
         `${accountType === "vendor" ? "Vendor" : "User"} account ${nextSuspended ? "suspended" : "restored"}.`,
       );
@@ -129,7 +157,9 @@ export function SuspendAccountButton({ user }: { user: AdminUser }) {
               Cancel
             </Button>
             <Button
-              disabled={updateSuspension.isPending}
+              disabled={
+                updateSuspension.isPending || (nextSuspended && !reason.trim())
+              }
               onClick={() => updateSuspension.mutate()}
             >
               {updateSuspension.isPending ? (
@@ -146,7 +176,24 @@ export function SuspendAccountButton({ user }: { user: AdminUser }) {
             </Button>
           </>
         }
-      />
+      >
+        {nextSuspended && (
+          <div className="space-y-2">
+            <label htmlFor="suspension-reason" className="text-sm font-medium">
+              Reason for suspension
+            </label>
+            <Textarea
+              id="suspension-reason"
+              value={reason}
+              onChange={(event) => setReason(event.target.value)}
+              placeholder="Enter the reason for suspending this account"
+              rows={3}
+              maxLength={1000}
+              disabled={updateSuspension.isPending}
+            />
+          </div>
+        )}
+      </AdminActionDialog>
     </>
   );
 }

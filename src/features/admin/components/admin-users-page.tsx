@@ -102,16 +102,22 @@ export function AdminUsersPage({
   const usersQuery = useAdminUsers(isFiltering ? 1 : page, 10, !isFiltering);
   const filteredUsersQuery = useQuery({
     queryKey: ["admin", "users", "filter-source"],
-    queryFn: adminService.getAllUsers,
+    queryFn: adminService.getAllUsersWithSuspension,
     enabled: isFiltering,
     staleTime: 60_000,
   });
   const statsQuery = useAdminUserStats();
+  const usersLoading = isFiltering
+    ? filteredUsersQuery.isLoading
+    : usersQuery.isLoading;
+  const usersLoadError = isFiltering
+    ? filteredUsersQuery.isError
+    : usersQuery.isError;
   const users = useMemo(() => {
     const normalizedSearch = search.trim().toLowerCase();
     return (
       isFiltering
-        ? (filteredUsersQuery.data ?? [])
+        ? (filteredUsersQuery.data?.users ?? [])
         : (usersQuery.data?.users ?? [])
     ).filter((user) => {
       const matchesRole =
@@ -138,7 +144,7 @@ export function AdminUsersPage({
     verificationFilter,
     kycFilter,
     isFiltering,
-    filteredUsersQuery.data,
+    filteredUsersQuery.data?.users,
   ]);
 
   async function exportCsv(scope: UserExportScope) {
@@ -345,13 +351,45 @@ export function AdminUsersPage({
         </section>
 
         <section className="mt-6">
-          {(
-            isFiltering ? filteredUsersQuery.isLoading : usersQuery.isLoading
-          ) ? (
+          {(isFiltering
+            ? filteredUsersQuery.data?.suspensionAvailable
+            : usersQuery.data?.suspensionAvailable) === false && (
+            <p
+              role="alert"
+              className="mb-4 rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900"
+            >
+              Suspension information is temporarily unavailable. User accounts
+              are still shown, but their suspension status and counts cannot be
+              confirmed.
+            </p>
+          )}
+          {usersLoadError && (
+            <div role="alert" className="rounded-lg border p-4 text-sm">
+              Users could not be loaded. Please try again.
+              <Button
+                variant="outline"
+                className="ml-3"
+                onClick={() =>
+                  void (isFiltering
+                    ? filteredUsersQuery.refetch()
+                    : usersQuery.refetch())
+                }
+              >
+                Retry
+              </Button>
+            </div>
+          )}
+          {usersLoading ? (
             <Skeleton className="h-[560px] w-full" />
-          ) : (
+          ) : !usersLoadError ? (
             <AdminUsersTable
-              returnQuery={getUsersListQuery({ page, role: filter, verification: verificationFilter, kyc: kycFilter, search })}
+              returnQuery={getUsersListQuery({
+                page,
+                role: filter,
+                verification: verificationFilter,
+                kyc: kycFilter,
+                search,
+              })}
               users={
                 isFiltering ? users.slice((page - 1) * 10, page * 10) : users
               }
@@ -371,7 +409,7 @@ export function AdminUsersPage({
               pageSize={10}
               onPageChange={setPage}
             />
-          )}
+          ) : null}
         </section>
       </main>
     </AdminWorkspace>

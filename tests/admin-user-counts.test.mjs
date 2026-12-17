@@ -15,12 +15,24 @@ const compiled = ts.transpileModule(source, {
   },
 }).outputText;
 
-function service(get, patch) {
+function service(get, patch, post, suspendedGet) {
   const exports = {};
   vm.runInNewContext(compiled, {
     exports,
     require: (name) => {
-      if (name === "@/services/axios") return { api: { get, patch } };
+      if (name === "@/services/axios")
+        return {
+          api: {
+            get: async (url, options) =>
+              url === "/users/admin/suspended"
+                ? (suspendedGet?.(options) ?? {
+                    data: { data: { users: [], pagination: { pages: 1 } } },
+                  })
+                : get(url, options),
+            patch,
+            post,
+          },
+        };
       if (name === "@/lib/property-media-security") return {};
       throw new Error(`Unexpected dependency: ${name}`);
     },
@@ -28,20 +40,88 @@ function service(get, patch) {
   return exports.adminService;
 }
 
-test("suspension updates only the documented account control", async () => {
+test("suspension uses PATCH admin actions and sends a reason only when suspending", async () => {
   const calls = [];
   const api = service(undefined, async (url, body) => {
     calls.push({ url, body });
     return { data: { success: true } };
   });
 
-  await api.setUserSuspended("user/1", true);
+  await api.setUserSuspended("user/1", true, "  Fraudulent listing  ");
   await api.setUserSuspended("user/1", false);
 
   assert.deepEqual(JSON.parse(JSON.stringify(calls)), [
-    { url: "/users/user%2F1", body: { isSuspended: true } },
-    { url: "/users/user%2F1", body: { isSuspended: false } },
+    {
+      url: "/users/admin/user%2F1/suspend",
+      body: { reason: "Fraudulent listing" },
+    },
+    { url: "/users/admin/user%2F1/unsuspend" },
   ]);
+});
+
+test("suspended list controls account state across pages and statistics", async () => {
+  const suspendedPages = [];
+  const users = [
+    {
+      id: "1",
+      fullName: "One",
+      email: "one@example.com",
+      role: "USER",
+      createdAt: "2026-01-01",
+      isVerified: true,
+      isSuspended: false,
+    },
+    {
+      id: "2",
+      fullName: "Two",
+      email: "two@example.com",
+      role: "VENDOR",
+      createdAt: "2026-01-01",
+      isVerified: true,
+      isSuspended: false,
+    },
+  ];
+  const api = service(
+    async (_, { params }) => ({
+      data: {
+        data: {
+          users: params.limit === 1 ? [] : users,
+          pagination: { total: 2, pages: 1, page: 1 },
+        },
+      },
+    }),
+    undefined,
+    undefined,
+    ({ params }) => {
+      suspendedPages.push(params.page);
+      return {
+        data: {
+          data: {
+            suspendedUsers:
+              params.page === 1
+                ? [{ userId: "1", reason: "Fraudulent listing" }]
+                : [{ userId: "2", suspensionReason: "Repeated abuse" }],
+            pagination: { total: 2, pages: 2 },
+          },
+        },
+      };
+    },
+  );
+
+  const page = await api.getUsers(1, 10);
+  assert.equal(
+    page.users.every((user) => user.isSuspended),
+    true,
+  );
+  assert.equal(page.users[0].suspensionReason, "Fraudulent listing");
+  assert.equal(page.users[1].suspensionReason, "Repeated abuse");
+  const detail = await api.getUserById("2");
+  assert.equal(detail?.status, "SUSPENDED");
+  assert.equal(detail?.suspensionReason, "Repeated abuse");
+  const stats = await api.getUserStats();
+  assert.equal(stats.suspended, 2);
+  assert.equal(stats.active, 0);
+  assert.deepEqual(suspendedPages, [1, 2, 1, 2, 1, 2]);
 });
 
 test("admin role changes use the documented profile endpoint and return the updated user", async () => {
@@ -80,25 +160,60 @@ test("breakdowns include accounts after the first 100", async () => {
     isSuspended: i === 105,
   }));
   const pages = [];
-  const api = service(async (_, { params: { page, limit } }) => {
-    pages.push(page);
-    return {
-      data: {
+  const api = service(
+    async (_, { params: { page, limit } }) => {
+      pages.push(page);
+      return {
         data: {
-          users: users.slice((page - 1) * limit, page * limit),
-          pagination: { total: 112, pages: 2 },
+          data: {
+            users: users.slice((page - 1) * limit, page * limit),
+            pagination: { total: 112, pages: 2 },
+          },
         },
-      },
-    };
-  });
+      };
+    },
+    undefined,
+    undefined,
+    () => ({
+      data: { data: { users: [{ userId: "105" }], pagination: { pages: 1 } } },
+    }),
+  );
   assert.deepEqual(JSON.parse(JSON.stringify(await api.getUserStats())), {
     total: 112,
     verified: 106,
     pending: 6,
     suspended: 1,
     active: 105,
+    suspensionAvailable: true,
   });
   assert.deepEqual(pages, [1, 2]);
+});
+
+test("an unavailable suspended endpoint does not blank the users page", async () => {
+  const api = service(
+    async () => ({
+      data: {
+        data: {
+          users: [{ id: "1", isVerified: true }],
+          pagination: { page: 1, total: 1, pages: 1 },
+        },
+      },
+    }),
+    undefined,
+    undefined,
+    () => {
+      throw new Error("Not found");
+    },
+  );
+  const page = await api.getUsers(1, 10);
+  assert.equal(page.users.length, 1);
+  assert.equal(page.suspensionAvailable, false);
+  assert.deepEqual(JSON.parse(JSON.stringify(await api.getUserStats())), {
+    total: 1,
+    verified: 1,
+    pending: 0,
+    suspensionAvailable: false,
+  });
 });
 
 test("a failed later page rejects instead of returning incomplete counts", async () => {

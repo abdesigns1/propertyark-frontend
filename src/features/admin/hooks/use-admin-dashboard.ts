@@ -127,9 +127,11 @@ export function useAdminUserStats() {
   return {
     ...stats,
     isLoading: stats.isLoading || total.isLoading,
-    data: stats.data && total.data !== undefined
-      ? { ...stats.data, total: total.data }
-      : undefined,
+    data: stats.data
+      ? { ...stats.data, total: total.data ?? stats.data.total }
+      : total.data !== undefined
+        ? { total: total.data }
+        : undefined,
   };
 }
 

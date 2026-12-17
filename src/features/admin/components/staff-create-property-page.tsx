@@ -35,7 +35,7 @@ import { useAuthStore } from "@/store/auth.store";
 
 export function StaffCreatePropertyPage() {
   const role = useAuthStore((state) => state.role);
-  const canCreateForVendor = role === "admin" || role === "staff";
+  const canCreateForVendor = role === "admin";
   const [vendorId, setVendorId] = useState("");
   const [vendorPickerOpen, setVendorPickerOpen] = useState(false);
   const vendors = useQuery({
@@ -165,8 +165,7 @@ export function StaffCreatePropertyPage() {
               <CardHeader>
                 <CardTitle>Creating for vendor</CardTitle>
                 <CardDescription>
-                  {vendors.data?.find((vendor) => vendor.id === vendorId)
-                    ?.fullName ?? "Selected vendor"}
+                  {selectedVendor?.fullName ?? "Selected vendor"}
                 </CardDescription>
               </CardHeader>
               <CardContent>
@@ -179,6 +178,9 @@ export function StaffCreatePropertyPage() {
               initialDraftId={null}
               initialPropertyId={null}
               onBehalfOfVendorId={vendorId}
+              onBehalfOfVendorName={
+                selectedVendor?.fullName ?? "the selected vendor"
+              }
               workspaceHref="/admin/properties"
             />
           </div>

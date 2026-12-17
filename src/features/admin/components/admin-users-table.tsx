@@ -20,6 +20,7 @@ import {
 } from "@/components/ui/table";
 import {
   formatAdminDate,
+  formatAdminLastActive,
   getUserInitials,
   getVerificationLabel,
   isUserSuspended,
@@ -59,7 +60,12 @@ export function AdminUsersTable({
             <TableHead>Role</TableHead>
             <TableHead>Verification</TableHead>
             <TableHead>Join date</TableHead>
-            <TableHead>Last active</TableHead>
+            <TableHead
+              title="Time of the user's last completed logout"
+              aria-label="Last active: last completed logout"
+            >
+              Last active
+            </TableHead>
             <TableHead>Status</TableHead>
             <TableHead className="pr-6 text-right">Actions</TableHead>
           </TableRow>
@@ -109,7 +115,7 @@ export function AdminUsersTable({
                   {formatAdminDate(user.createdAt)}
                 </TableCell>
                 <TableCell className="text-muted-foreground">
-                  {formatAdminDate(user.lastLogin)}
+                  {formatAdminLastActive(user.lastLogin)}
                 </TableCell>
                 <TableCell>
                   <span className="inline-flex items-center gap-2">
@@ -133,7 +139,9 @@ export function AdminUsersTable({
                     variant="outline"
                     size="sm"
                     aria-label={`${actionLabel}: ${user.fullName}`}
-                    onClick={() => router.push(`/admin/users/${user.id}${returnQuery}`)}
+                    onClick={() =>
+                      router.push(`/admin/users/${user.id}${returnQuery}`)
+                    }
                   >
                     <Eye data-icon="inline-start" />
                     {actionLabel}

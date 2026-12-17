@@ -51,6 +51,7 @@ export interface AdminUser {
   avatar?: string | null;
   status?: string | null;
   isSuspended?: boolean;
+  suspensionReason?: string | null;
   ninPhoto?: string | null;
   ninPhotoUrl?: string | null;
   ninRejectionReason?: string | null;
@@ -60,8 +61,9 @@ export interface AdminUserStats {
   total: number;
   verified: number;
   pending: number;
-  suspended: number;
-  active: number;
+  suspended?: number;
+  active?: number;
+  suspensionAvailable?: boolean;
 }
 
 export interface AdminKycRequest {
@@ -142,6 +144,7 @@ export interface AdminPropertyManagementData {
 
 export interface AdminUsersPageData {
   users: AdminUser[];
+  suspensionAvailable?: boolean;
   pagination: {
     page: number;
     limit: number;
@@ -207,21 +210,148 @@ function getUsersPage(page = 1, limit = 4) {
     .then(({ data }) => data.data);
 }
 
-async function getAllUsers() {
-  const pageSize = 100;
-  const firstPage = await getUsersPage(1, pageSize);
+function suspensionApiUrl(path: string) {
+  return `/users/admin/${path}`;
+}
 
-  if (firstPage.pagination.pages <= 1) {
-    return firstPage.users;
-  }
+function getSuspendedUsersPage(page = 1, limit = 100) {
+  return api
+    .get<unknown>(suspensionApiUrl("suspended"), { params: { page, limit } })
+    .then(({ data }) => {
+      const payload = record(record(data).data ?? data);
+      const rows =
+        [
+          payload.users,
+          payload.suspendedUsers,
+          payload.items,
+          payload.results,
+        ].find(Array.isArray) ??
+        (Array.isArray(record(data).data) ? record(data).data : null);
+      if (!Array.isArray(rows)) {
+        throw new Error("The suspended users response did not include a list.");
+      }
+      const pagination = record(payload.pagination);
+      const total = number(pagination, ["total", "totalItems", "count"]);
+      const pages = number(pagination, ["pages", "totalPages"]);
+      const actualLimit = number(pagination, ["limit", "pageSize"]) || limit;
+      return {
+        users: rows as unknown[],
+        pages: pages || (total ? Math.ceil(total / actualLimit) : 1),
+      };
+    });
+}
 
-  const remainingPages = await Promise.all(
-    Array.from({ length: firstPage.pagination.pages - 1 }, (_, index) =>
-      getUsersPage(index + 2, pageSize),
+async function getAllSuspendedUsers() {
+  const limit = 100;
+  const first = await getSuspendedUsersPage(1, limit);
+  const remaining = await Promise.all(
+    Array.from({ length: Math.max(0, first.pages - 1) }, (_, index) =>
+      getSuspendedUsersPage(index + 2, limit),
     ),
   );
+  return [first, ...remaining].flatMap((page) => page.users);
+}
 
-  return [firstPage, ...remainingPages].flatMap((page) => page.users);
+async function getSuspendedUsersOrNull() {
+  try {
+    return await getAllSuspendedUsers();
+  } catch {
+    return null;
+  }
+}
+
+function mergeSuspendedUsers(users: AdminUser[], suspendedRows: unknown[]) {
+  const byId = new Map(users.map((user) => [user.id, user]));
+  const suspendedIds = new Set<string>();
+  const reasons = new Map<string, string>();
+  for (const row of suspendedRows) {
+    const source = record(row);
+    const nestedUser = record(source.user ?? source.account);
+    const id = text(
+      source,
+      ["userId"],
+      text(nestedUser, ["id", "_id"], text(source, ["id", "_id"])),
+    );
+    if (!id) continue;
+    suspendedIds.add(id);
+    const reason = text(
+      source,
+      ["suspensionReason", "suspendedReason", "suspendReason", "reason"],
+      text(
+        nestedUser,
+        ["suspensionReason", "suspendedReason", "suspendReason", "reason"],
+        text(
+          record(source.suspension),
+          ["reason"],
+          text(record(nestedUser.suspension), ["reason"]),
+        ),
+      ),
+    );
+    if (reason) reasons.set(id, reason.trim());
+    if (
+      !byId.has(id) &&
+      text(nestedUser, ["fullName", "name"]) &&
+      text(nestedUser, ["email"])
+    ) {
+      byId.set(id, nestedUser as unknown as AdminUser);
+    } else if (
+      !byId.has(id) &&
+      text(source, ["fullName", "name"]) &&
+      text(source, ["email"])
+    ) {
+      byId.set(id, source as unknown as AdminUser);
+    }
+  }
+  return [...byId.values()].map((user) => ({
+    ...user,
+    isSuspended: suspendedIds.has(user.id),
+    suspensionReason: suspendedIds.has(user.id)
+      ? (reasons.get(user.id) ?? user.suspensionReason ?? null)
+      : null,
+    status: suspendedIds.has(user.id)
+      ? "SUSPENDED"
+      : user.status?.trim().toUpperCase() === "SUSPENDED"
+        ? null
+        : user.status,
+  }));
+}
+
+async function getUsersPageWithSuspension(page = 1, limit = 4) {
+  const [usersPage, suspended] = await Promise.all([
+    getUsersPage(page, limit),
+    getSuspendedUsersOrNull(),
+  ]);
+  if (!suspended) return { ...usersPage, suspensionAvailable: false };
+  return {
+    ...usersPage,
+    suspensionAvailable: true,
+    users: mergeSuspendedUsers(usersPage.users, suspended).filter((user) =>
+      usersPage.users.some((item) => item.id === user.id),
+    ),
+  };
+}
+
+async function getAllUsersWithSuspension() {
+  const pageSize = 100;
+  const [firstPage, suspended] = await Promise.all([
+    getUsersPage(1, pageSize),
+    getSuspendedUsersOrNull(),
+  ]);
+  const remainingPages = await Promise.all(
+    Array.from(
+      { length: Math.max(0, firstPage.pagination.pages - 1) },
+      (_, index) => getUsersPage(index + 2, pageSize),
+    ),
+  );
+  const users = [firstPage, ...remainingPages].flatMap((page) => page.users);
+  return {
+    users: suspended ? mergeSuspendedUsers(users, suspended) : users,
+    suspensionAvailable: suspended !== null,
+  };
+}
+
+async function getAllUsers() {
+  return (await getAllUsersWithSuspension()).users;
 }
 
 const KYC_DOCUMENT_KEYS = [
@@ -613,12 +743,13 @@ export const adminService = {
       .get<ApiEnvelope<AdminDashboardData>>("/admin/dashboard")
       .then(({ data }) => data.data),
 
-  getUsers: getUsersPage,
+  getUsers: getUsersPageWithSuspension,
 
   // Use the unfiltered users endpoint as the canonical all-account total.
   getUserTotal: () => getUsersPage(1, 1).then((data) => data.pagination.total),
 
   getAllUsers,
+  getAllUsersWithSuspension,
 
   getUserById: (userId: string) =>
     getAllUsers().then(
@@ -636,8 +767,12 @@ export const adminService = {
       )
       .then(({ data }) => data.data.user),
 
-  setUserSuspended: (userId: string, isSuspended: boolean) =>
-    api.patch(`/users/${encodeURIComponent(userId)}`, { isSuspended }),
+  setUserSuspended: (userId: string, isSuspended: boolean, reason?: string) =>
+    isSuspended
+      ? api.patch(suspensionApiUrl(`${encodeURIComponent(userId)}/suspend`), {
+          reason: reason?.trim(),
+        })
+      : api.patch(suspensionApiUrl(`${encodeURIComponent(userId)}/unsuspend`)),
 
   updateUser: (
     userId: string,
@@ -653,23 +788,30 @@ export const adminService = {
   getUserStats: () =>
     // No aggregate breakdown is documented yet. Count every page, not just
     // the first 100 accounts. Any failed page rejects the entire calculation.
-    getAllUsers().then((allUsers) => {
-      const users = [
-        ...new Map(allUsers.map((user) => [user.id, user])).values(),
-      ];
-      const isSuspended = (user: AdminUser) =>
-        user.isSuspended === true ||
-        user.status?.trim().toUpperCase() === "SUSPENDED";
+    getAllUsersWithSuspension().then(
+      ({ users: allUsers, suspensionAvailable }) => {
+        const users = [
+          ...new Map(allUsers.map((user) => [user.id, user])).values(),
+        ];
+        const isSuspended = (user: AdminUser) =>
+          user.isSuspended === true ||
+          user.status?.trim().toUpperCase() === "SUSPENDED";
 
-      return {
-        total: users.length,
-        verified: users.filter((user) => user.isVerified).length,
-        pending: users.filter((user) => !user.isVerified).length,
-        suspended: users.filter(isSuspended).length,
-        active: users.filter((user) => user.isVerified && !isSuspended(user))
-          .length,
-      } satisfies AdminUserStats;
-    }),
+        return {
+          total: users.length,
+          verified: users.filter((user) => user.isVerified).length,
+          pending: users.filter((user) => !user.isVerified).length,
+          suspended: suspensionAvailable
+            ? users.filter(isSuspended).length
+            : undefined,
+          active: suspensionAvailable
+            ? users.filter((user) => user.isVerified && !isSuspended(user))
+                .length
+            : undefined,
+          suspensionAvailable,
+        } satisfies AdminUserStats;
+      },
+    ),
 
   getKycRequests: async (
     page = 1,

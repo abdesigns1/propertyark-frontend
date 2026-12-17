@@ -73,6 +73,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { getApiErrorMessage } from "@/services/api-error";
 import { propertyService } from "@/services/property.service";
 import { useAccountKey } from "@/lib/account-identity";
+import { useAdminCreditSettings } from "@/features/admin/hooks/use-admin-credit";
 import { vendorDashboardQueryKey } from "@/features/vendor/hooks/use-vendor-dashboard";
 import {
   creditPaymentKeys,
@@ -237,11 +238,13 @@ export function AddPropertyWizard({
   initialDraftId,
   initialPropertyId,
   onBehalfOfVendorId = null,
+  onBehalfOfVendorName = null,
   workspaceHref = "/vendor/dashboard",
 }: {
   initialDraftId: string | null;
   initialPropertyId: string | null;
   onBehalfOfVendorId?: string | null;
+  onBehalfOfVendorName?: string | null;
   workspaceHref?: string;
 }) {
   const router = useRouter();
@@ -252,6 +255,9 @@ export function AddPropertyWizard({
   const isEditing = Boolean(initialPropertyId);
   const creditRules = useCreditRules(!isEditing && !isManagedSubmission);
   const creditInfo = useCreditInfo(!isEditing && !isManagedSubmission);
+  const adminCreditSettings = useAdminCreditSettings(
+    !isEditing && isManagedSubmission,
+  );
   const [step, setStep] = useState(0);
   const [values, setValues] = useState<AddPropertyFormValues>(
     INITIAL_PROPERTY_VALUES,
@@ -294,10 +300,11 @@ export function AddPropertyWizard({
     string | null
   >(null);
   const editInitialized = useRef(false);
-  const propertyCreationCost =
-    creditRules.data?.propertyCreationCost ??
-    creditInfo.data?.propertyCreationCost ??
-    null;
+  const propertyCreationCost = isManagedSubmission
+    ? (adminCreditSettings.data?.propertyCreationCost ?? null)
+    : (creditRules.data?.propertyCreationCost ??
+      creditInfo.data?.propertyCreationCost ??
+      null);
   const availablePoints = creditInfo.data?.balance ?? null;
   const creditDetailsLoading =
     !isEditing &&
@@ -1146,6 +1153,19 @@ export function AddPropertyWizard({
           }),
         );
       }
+      if (onBehalfOfVendorId && !isEditing) {
+        invalidations.push(
+          queryClient.invalidateQueries({
+            queryKey: ["admin", "user", onBehalfOfVendorId],
+          }),
+          queryClient.invalidateQueries({
+            queryKey: ["admin", "credit-points", "vendors"],
+          }),
+          queryClient.invalidateQueries({
+            queryKey: ["admin", "vendors", "property-creation"],
+          }),
+        );
+      }
       if (accountKey) {
         invalidations.push(
           queryClient.invalidateQueries({
@@ -1184,7 +1204,7 @@ export function AddPropertyWizard({
       toast.error("Accept the listing declaration before submitting.");
       return;
     }
-    if (isEditing || isManagedSubmission) {
+    if (isEditing) {
       void submit();
       return;
     }
@@ -2623,7 +2643,11 @@ export function AddPropertyWizard({
                 </>
               ) : (
                 <>
-                  {isEditing ? "Save Changes" : "Submit Property"}
+                  {isEditing
+                    ? "Save Changes"
+                    : isManagedSubmission
+                      ? "Create Property"
+                      : "Submit Property"}
                   <ArrowRight data-icon="inline-end" />
                 </>
               )}
@@ -2639,11 +2663,19 @@ export function AddPropertyWizard({
       >
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Submit this property?</DialogTitle>
+            <DialogTitle>
+              {isManagedSubmission
+                ? `Create property for ${onBehalfOfVendorName ?? "this vendor"}?`
+                : "Submit this property?"}
+            </DialogTitle>
             <DialogDescription>
-              {propertyCreationCost === null
-                ? "Confirm the Credit Points charge before this property is sent for review."
-                : `By submitting this property, you will be charged ${propertyCreationCost.toLocaleString("en-NG")} Credit Points. It will then be sent to the administrator for review.`}
+              {isManagedSubmission
+                ? propertyCreationCost === null
+                  ? "The selected vendor will be charged the configured listing fee when this property is created."
+                  : `The selected vendor will be charged ${propertyCreationCost.toLocaleString("en-NG")} Credit Points when this property is created.`
+                : propertyCreationCost === null
+                  ? "Confirm the Credit Points charge before this property is sent for review."
+                  : `By submitting this property, you will be charged ${propertyCreationCost.toLocaleString("en-NG")} Credit Points. It will then be sent to the administrator for review.`}
             </DialogDescription>
           </DialogHeader>
 
@@ -2651,24 +2683,28 @@ export function AddPropertyWizard({
             <div className="flex items-center justify-between gap-4">
               <span className="text-muted-foreground">Listing fee</span>
               <span className="font-semibold">
-                {creditDetailsLoading
+                {isManagedSubmission && adminCreditSettings.isLoading
                   ? "Loading..."
-                  : propertyCreationCost === null
-                    ? "Unavailable"
-                    : `${propertyCreationCost.toLocaleString("en-NG")} points`}
+                  : creditDetailsLoading
+                    ? "Loading..."
+                    : propertyCreationCost === null
+                      ? "Unavailable"
+                      : `${propertyCreationCost.toLocaleString("en-NG")} points`}
               </span>
             </div>
-            <div className="flex items-center justify-between gap-4">
-              <span className="text-muted-foreground">Available balance</span>
-              <span className="font-semibold">
-                {creditInfo.isLoading
-                  ? "Loading..."
-                  : availablePoints === null
-                    ? "Unavailable"
-                    : `${availablePoints.toLocaleString("en-NG")} points`}
-              </span>
-            </div>
-            {balanceAfterSubmission !== null && (
+            {!isManagedSubmission && (
+              <div className="flex items-center justify-between gap-4">
+                <span className="text-muted-foreground">Available balance</span>
+                <span className="font-semibold">
+                  {creditInfo.isLoading
+                    ? "Loading..."
+                    : availablePoints === null
+                      ? "Unavailable"
+                      : `${availablePoints.toLocaleString("en-NG")} points`}
+                </span>
+              </div>
+            )}
+            {!isManagedSubmission && balanceAfterSubmission !== null && (
               <div className="flex items-center justify-between gap-4">
                 <span className="text-muted-foreground">
                   Balance after submission
@@ -2680,13 +2716,21 @@ export function AddPropertyWizard({
             )}
           </div>
 
-          {(creditDetailsUnavailable || insufficientPoints) && (
-            <p className="text-sm text-destructive">
-              {creditDetailsUnavailable
-                ? "The current listing fee or your balance could not be loaded. Please try again."
-                : `You need ${pointsNeeded?.toLocaleString("en-NG")} more points to submit this property.`}
+          {isManagedSubmission && (
+            <p className="text-sm text-muted-foreground">
+              The vendor&apos;s available balance is not shown here. If it is
+              below the listing fee, the property will not be created.
             </p>
           )}
+
+          {!isManagedSubmission &&
+            (creditDetailsUnavailable || insufficientPoints) && (
+              <p className="text-sm text-destructive">
+                {creditDetailsUnavailable
+                  ? "The current listing fee or your balance could not be loaded. Please try again."
+                  : `You need ${pointsNeeded?.toLocaleString("en-NG")} more points to submit this property.`}
+              </p>
+            )}
 
           <DialogFooter>
             <DialogClose asChild>
@@ -2694,7 +2738,16 @@ export function AddPropertyWizard({
                 Cancel
               </Button>
             </DialogClose>
-            {insufficientPoints ? (
+            {isManagedSubmission ? (
+              <Button
+                type="button"
+                disabled={submitting || adminCreditSettings.isLoading}
+                onClick={() => void submit()}
+              >
+                {submitting && <Spinner data-icon="inline-start" />}
+                {submitting ? "Creating property..." : "Confirm and create"}
+              </Button>
+            ) : insufficientPoints ? (
               <Button asChild>
                 <Link href="/vendor/subscription-rewards">
                   Get Credit Points

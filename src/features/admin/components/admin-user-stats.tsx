@@ -11,7 +11,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import type { AdminUserStats } from "@/services/admin.service";
 
 interface AdminUserStatsProps {
-  stats?: AdminUserStats;
+  stats?: Partial<AdminUserStats>;
   isLoading: boolean;
 }
 

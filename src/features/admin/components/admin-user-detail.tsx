@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, ShieldCheck } from "lucide-react";
+import { ArrowLeft, Ban, ShieldCheck } from "lucide-react";
 import { toast } from "sonner";
 import { AdminWorkspace } from "@/features/admin/components/admin-workspace";
 import { VendorProfileSidebar } from "@/features/admin/components/vendor-profile-sidebar";
@@ -140,6 +140,8 @@ export function AdminUserDetail({
                 </div>
               </header>
 
+              <SuspensionNotice user={user} />
+
               <div className="mt-7 grid items-start gap-6 lg:grid-cols-[376px_minmax(0,1fr)]">
                 <VendorProfileSidebar
                   user={user}
@@ -190,6 +192,7 @@ function UserProfile({
         canPerformAdminActions={canPerformAdminActions}
         onPrint={onPrint}
       />
+      <SuspensionNotice user={user} />
       <div className="mt-7 grid items-start gap-6 lg:grid-cols-[376px_minmax(0,1fr)]">
         <UserProfileSidebar
           user={user}
@@ -198,6 +201,26 @@ function UserProfile({
         <UserOverviewPanel user={user} />
       </div>
     </>
+  );
+}
+
+function SuspensionNotice({ user }: { user: AdminUser }) {
+  if (!isUserSuspended(user)) return null;
+
+  return (
+    <section
+      aria-label="Account suspension reason"
+      className="mt-6 rounded-xl border border-destructive/30 bg-destructive/5 p-5"
+    >
+      <div className="flex items-center gap-2 font-semibold text-destructive">
+        <Ban className="size-5" aria-hidden="true" />
+        Account suspended
+      </div>
+      <p className="mt-2 text-sm font-medium">Reason for suspension</p>
+      <p className="mt-1 whitespace-pre-wrap break-words text-sm text-muted-foreground">
+        {user.suspensionReason?.trim() || "Suspension reason is not available."}
+      </p>
+    </section>
   );
 }
 

@@ -55,6 +55,12 @@ export function AdminUserPrintReport({
             label="Account status"
             value={isUserSuspended(user) ? "Suspended" : "Active"}
           />
+          {isUserSuspended(user) && (
+            <ReportField
+              label="Suspension reason"
+              value={user.suspensionReason?.trim() || "Not available"}
+            />
+          )}
           <ReportField label="Email" value={user.email} />
           <ReportField label="Phone" value={user.phone || "Not provided"} />
           <ReportField

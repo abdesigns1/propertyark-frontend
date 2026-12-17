@@ -26,6 +26,16 @@ export function formatAdminDate(value?: string | null) {
   }).format(new Date(value));
 }
 
+export function formatAdminLastActive(value?: string | null) {
+  if (!value) return "Never";
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "Never";
+  return new Intl.DateTimeFormat("en-NG", {
+    dateStyle: "medium",
+    timeStyle: "short",
+  }).format(date);
+}
+
 export function getVerificationLabel(user: AdminUser) {
   if (isUserSuspended(user)) return "Account Suspended";
 

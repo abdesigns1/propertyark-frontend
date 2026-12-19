@@ -2,7 +2,6 @@
 
 import Link from "next/link";
 import { useMemo, useState } from "react";
-import { useQueries } from "@tanstack/react-query";
 import {
   Banknote,
   CalendarDays,
@@ -26,7 +25,7 @@ import {
   AdminStatCard,
   type AdminStatTone,
 } from "@/features/admin/components/admin-stat-card";
-import { useAdminAllActivities } from "@/features/admin/hooks/use-admin-activity";
+import { useAdminActivities } from "@/features/admin/hooks/use-admin-activity";
 import { useAdminCreditSettings } from "@/features/admin/hooks/use-admin-credit";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -76,10 +75,7 @@ import {
 } from "@/components/ui/table";
 import type { AdminActivity } from "@/services/activity.service";
 import { DEFAULT_CREDIT_SETTINGS } from "@/services/admin-credit.service";
-import {
-  creditPaymentService,
-  type VerifiedCreditPurchase,
-} from "@/services/credit-payment.service";
+import type { VerifiedCreditPurchase } from "@/services/credit-payment.service";
 
 type TransactionKind =
   "purchase" | "usage" | "payment" | "refund" | "adjustment";
@@ -583,6 +579,7 @@ function exportTransactions(records: TransactionRecord[]) {
 }
 
 export function AdminTransactionsPage() {
+  const [activityPage, setActivityPage] = useState(1);
   const [page, setPage] = useState(1);
   const [search, setSearch] = useState("");
   const [kind, setKind] = useState("all");
@@ -593,13 +590,13 @@ export function AdminTransactionsPage() {
   const settingsQuery = useAdminCreditSettings();
   const pricePerPoint =
     settingsQuery.data?.pricePerPoint ?? DEFAULT_CREDIT_SETTINGS.pricePerPoint;
-  // Payment completion can be recorded as PAYMENT or TRANSACTION while the
-  // original purchase initialization is recorded as CREDIT_POINT.
-  const query = useAdminAllActivities();
+  // This is an activity view until the API exposes an admin payment ledger.
+  // Fetch one bounded server page instead of the entire platform history.
+  const query = useAdminActivities(activityPage, 100);
   const activityTransactions = useMemo(() => {
     const unique = new Map<string, TransactionRecord>();
     const keyByIdentifier = new Map<string, string>();
-    (query.data ?? [])
+    (query.data?.activities ?? [])
       .map((activity) => transactionFrom(activity, pricePerPoint))
       .filter((item): item is TransactionRecord => Boolean(item))
       .forEach((transaction) => {
@@ -627,52 +624,7 @@ export function AdminTransactionsPage() {
         new Date(first.createdAt).getTime(),
     );
   }, [pricePerPoint, query.data]);
-  const verificationReferences = useMemo(
-    () =>
-      Array.from(
-        new Set(
-          activityTransactions
-            .filter(shouldVerifyPayment)
-            .map(paymentVerificationReference)
-            .filter((reference): reference is string => Boolean(reference)),
-        ),
-      ),
-    [activityTransactions],
-  );
-  const verificationQueries = useQueries({
-    queries: verificationReferences.map((reference) => ({
-      queryKey: ["admin", "payment-verification", reference],
-      queryFn: () => creditPaymentService.verifyPurchase(reference),
-      retry: 1,
-      staleTime: 30_000,
-      refetchOnWindowFocus: true,
-      refetchInterval: (verificationQuery: {
-        state: { data?: VerifiedCreditPurchase };
-      }) =>
-        verificationQuery.state.data?.state === "pending" ? 30_000 : false,
-    })),
-  });
-  const verifiedPayments = useMemo(
-    () =>
-      new Map(
-        verificationReferences.flatMap((reference, index) => {
-          const verification = verificationQueries[index]?.data;
-          return verification ? [[reference, verification] as const] : [];
-        }),
-      ),
-    [verificationQueries, verificationReferences],
-  );
-  const transactions = useMemo(
-    () =>
-      activityTransactions.map((transaction) => {
-        const reference = paymentVerificationReference(transaction);
-        return reconcileVerifiedPayment(
-          transaction,
-          reference ? verifiedPayments.get(reference) : undefined,
-        );
-      }),
-    [activityTransactions, verifiedPayments],
-  );
+  const transactions = activityTransactions;
   const channels = useMemo(
     () => Array.from(new Set(transactions.map((item) => item.channel))).sort(),
     [transactions],
@@ -732,15 +684,7 @@ export function AdminTransactionsPage() {
       transactionStatus(item.status) === "failed" ||
       transactionStatus(item.status) === "cancelled",
   ).length;
-  const revenue = transactions.reduce(
-    (sum, item) =>
-      sum +
-      (item.kind === "purchase" &&
-      transactionStatus(item.status) === "completed"
-        ? (item.amount ?? 0)
-        : 0),
-    0,
-  );
+  const activityPages = query.data?.pagination.pages ?? 1;
   const firstVisible = filtered.length ? (safePage - 1) * pageSize + 1 : 0;
   const lastVisible = Math.min(safePage * pageSize, filtered.length);
 
@@ -758,8 +702,8 @@ export function AdminTransactionsPage() {
               Transaction Management
             </h1>
             <p className="mt-1 text-muted-foreground">
-              Monitor and manage financial activity across PropertyArk with a
-              live view of payments, points, refunds, and wallet usage.
+              Review recent payment and credit activity. Payment settlement
+              requires the backend transaction ledger.
             </p>
           </div>
           <div className="flex flex-col gap-3 sm:flex-row print:hidden">
@@ -769,21 +713,21 @@ export function AdminTransactionsPage() {
             </Button>
             <Button size="lg" onClick={() => exportTransactions(filtered)}>
               <Download data-icon="inline-start" />
-              Export Transactions
+              Export Loaded Records
             </Button>
           </div>
         </header>
 
         <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
           <SummaryCard
-            title="Total Transaction Volume"
+            title="Activity Amount (Loaded)"
             value={money(totalVolume, "NGN")}
-            detail={`${transactions.length.toLocaleString()} recorded events`}
+            detail="Includes initiated amounts; not settled revenue"
             icon={WalletCards}
             loading={query.isPending}
           />
           <SummaryCard
-            title="Completed Transactions"
+            title="Reported Completed (Loaded)"
             value={completed.toLocaleString()}
             detail="Successfully recorded"
             icon={CheckCircle2}
@@ -791,7 +735,7 @@ export function AdminTransactionsPage() {
             loading={query.isPending}
           />
           <SummaryCard
-            title="Pending Transactions"
+            title="Reported Pending (Loaded)"
             value={pending.toLocaleString()}
             detail="Awaiting confirmation"
             icon={Clock3}
@@ -799,7 +743,7 @@ export function AdminTransactionsPage() {
             loading={query.isPending}
           />
           <SummaryCard
-            title="Failed Transactions"
+            title="Reported Failed (Loaded)"
             value={failed.toLocaleString()}
             detail="Requires attention"
             icon={TriangleAlert}
@@ -807,9 +751,9 @@ export function AdminTransactionsPage() {
             loading={query.isPending}
           />
           <SummaryCard
-            title="Platform Revenue"
-            value={money(revenue, "NGN")}
-            detail="Completed point purchases"
+            title="Confirmed Revenue"
+            value="—"
+            detail="Requires backend payment ledger"
             icon={Banknote}
             tone="secondary"
             loading={query.isPending}
@@ -934,7 +878,7 @@ export function AdminTransactionsPage() {
           <CardHeader className="border-b py-4 sm:hidden">
             <CardTitle>Transactions</CardTitle>
             <CardDescription>
-              {filtered.length} matching records
+              {filtered.length} matching records in this activity batch
             </CardDescription>
           </CardHeader>
           <CardContent className="px-0">
@@ -965,8 +909,8 @@ export function AdminTransactionsPage() {
                   </EmptyMedia>
                   <EmptyTitle>No matching transactions</EmptyTitle>
                   <EmptyDescription>
-                    Point and payment events will appear here when they are
-                    recorded by the backend.
+                    No matching payment or credit activity is in this batch.
+                    Use Older activity to check earlier records.
                   </EmptyDescription>
                 </EmptyHeader>
               </Empty>
@@ -1038,17 +982,44 @@ export function AdminTransactionsPage() {
               </div>
             )}
           </CardContent>
-          {!query.isPending && !query.isError && filtered.length > 0 && (
+          {!query.isPending && !query.isError && (
             <CardFooter className="flex-col gap-4 bg-surface/40 px-6 py-4 print:hidden sm:flex-row sm:justify-between">
               <p className="text-xs text-muted-foreground sm:text-sm">
-                Showing {firstVisible} to {lastVisible} of {filtered.length}{" "}
-                transactions
+                Activity batch {activityPage} of {activityPages} · Showing{" "}
+                {firstVisible} to {lastVisible} of {filtered.length} matching
+                records in this batch
               </p>
-              <AdminTablePagination
-                page={safePage}
-                totalPages={totalPages}
-                onPageChange={setPage}
-              />
+              <div className="flex flex-wrap items-center gap-2">
+                {totalPages > 1 && (
+                  <AdminTablePagination
+                    page={safePage}
+                    totalPages={totalPages}
+                    onPageChange={setPage}
+                  />
+                )}
+                <Button
+                  variant="outline"
+                  size="sm"
+                  disabled={activityPage === 1 || query.isFetching}
+                  onClick={() => {
+                    setActivityPage((current) => current - 1);
+                    setPage(1);
+                  }}
+                >
+                  Newer activity
+                </Button>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  disabled={activityPage >= activityPages || query.isFetching}
+                  onClick={() => {
+                    setActivityPage((current) => current + 1);
+                    setPage(1);
+                  }}
+                >
+                  Older activity
+                </Button>
+              </div>
             </CardFooter>
           )}
         </Card>
@@ -1061,7 +1032,7 @@ export function AdminTransactionsPage() {
                 Recent Logs
               </CardTitle>
               <CardDescription>
-                Latest events returned by the transaction activity feed.
+                Events found in the currently loaded activity batch.
               </CardDescription>
             </CardHeader>
             <CardContent className="flex flex-col gap-5">
@@ -1091,8 +1062,8 @@ export function AdminTransactionsPage() {
                 Secure Financial Custody
               </CardTitle>
               <CardDescription className="max-w-md">
-                Payment records remain tied to the authenticated PropertyArk
-                activity ledger for traceable administrative review.
+                This activity view is for administrative review. Confirmed
+                payment reporting requires a backend transaction ledger.
               </CardDescription>
             </CardHeader>
             <CardContent>

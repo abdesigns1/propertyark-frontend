@@ -53,7 +53,7 @@ const BASE_DEFAULTS = {
 };
 
 type RegisterRole = "user" | "vendor";
-const RECOVERABLE_REGISTRATION_STATUSES = new Set([403, 502, 503, 504]);
+const UNCERTAIN_REGISTRATION_STATUSES = new Set([502, 503, 504]);
 
 export function RegisterForm({
   initialRole = "user",
@@ -112,26 +112,42 @@ export function RegisterForm({
 
   function handleRegistrationError(
     error: unknown,
-    values: BuyerRegisterValues | VendorRegisterValues,
+    registrationRole: RegisterRole,
   ) {
+    const message = getApiErrorMessage(error, "Unable to create your account.");
     if (axios.isAxiosError(error)) {
       const status = error.response?.status;
+      if (
+        (status === 400 || status === 403 || status === 409) &&
+        /already registered|already exists|already in use|duplicate|unique constraint/i.test(
+          message,
+        )
+      ) {
+        const duplicateMessage =
+          "An account with this email already exists. Please log in or reset your password.";
+        if (registrationRole === "user") {
+          buyerForm.setError("email", { message: duplicateMessage });
+        } else {
+          vendorForm.setError("email", { message: duplicateMessage });
+        }
+        toast.error(duplicateMessage);
+        return;
+      }
+
       const requestOutcomeIsUncertain =
         error.code === "ECONNABORTED" ||
         !error.response ||
-        (status !== undefined && RECOVERABLE_REGISTRATION_STATUSES.has(status));
+        (status !== undefined && UNCERTAIN_REGISTRATION_STATUSES.has(status));
 
       if (requestOutcomeIsUncertain) {
-        saveRegistrationProfile(values);
-        toast.info(
-          "Your account may already have been created. Continue to verification to receive your code.",
+        toast.error(
+          "Registration could not be confirmed. If you receive a verification code, open the verification page; otherwise, please try again.",
         );
-        continueToVerification(values.email);
         return;
       }
     }
 
-    toast.error(getApiErrorMessage(error, "Unable to create your account."));
+    toast.error(message);
   }
 
   return (
@@ -188,7 +204,7 @@ export function RegisterForm({
           onSubmit={buyerForm.handleSubmit((values) =>
             registerBuyer.mutate(values, {
               onSuccess: () => handleRegistrationSuccess(values),
-              onError: (error) => handleRegistrationError(error, values),
+              onError: (error) => handleRegistrationError(error, "user"),
             }),
           )}
           className="mt-6 flex flex-col gap-5"
@@ -252,7 +268,7 @@ export function RegisterForm({
                 markVendorWelcomeBonusPending(values.email);
                 handleRegistrationSuccess(values);
               },
-              onError: (error) => handleRegistrationError(error, values),
+              onError: (error) => handleRegistrationError(error, "vendor"),
             }),
           )}
           className="mt-6 flex flex-col gap-5"

@@ -303,11 +303,15 @@ function DashboardHeader({
         />
       </div>
       <div className="ml-auto flex items-center gap-1 sm:gap-2">
-        <Button variant="ghost" size="icon" aria-label="Notifications">
-          <Bell />
+        <Button variant="ghost" size="icon" asChild>
+          <Link href="/admin/notifications" aria-label="Notifications">
+            <Bell />
+          </Link>
         </Button>
-        <Button variant="ghost" size="icon" aria-label="Help">
-          <HelpCircle />
+        <Button variant="ghost" size="icon" asChild>
+          <Link href="/faq" aria-label="Help Center">
+            <HelpCircle />
+          </Link>
         </Button>
         <div className="mx-2 hidden h-8 w-px bg-border sm:block" />
         <DropdownMenu>
@@ -341,6 +345,10 @@ function DashboardHeader({
             </DropdownMenuLabel>
             <DropdownMenuSeparator />
             <DropdownMenuGroup>
+              <DropdownMenuItem onSelect={() => router.push("/admin/settings")}>
+                <UserRound />
+                My profile
+              </DropdownMenuItem>
               <DropdownMenuItem onSelect={() => router.push("/")}>
                 <House />
                 Go to Home

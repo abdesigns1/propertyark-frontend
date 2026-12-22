@@ -289,7 +289,9 @@ export function usePendingSupportRequests(
 
       const enrichedRequests = await Promise.all(
         requests.map(async (request) => {
-          if (request.status === "PENDING") return request;
+          if (request.status === "PENDING" || request.status === "RESOLVED") {
+            return request;
+          }
 
           try {
             const session = await chatService.resolveSupportSession(request);

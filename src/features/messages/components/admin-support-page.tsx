@@ -23,6 +23,7 @@ import {
 import type {
   ChatSessionStatus,
   StaffAvailability,
+  SupportPriority,
   SupportRequest,
 } from "@/features/messages/types/chat.types";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
@@ -73,6 +74,20 @@ import {
 } from "@/features/account-role-request/lib/role-change-request";
 
 const statusOptions: ChatSessionStatus[] = ["PENDING", "ACTIVE", "RESOLVED"];
+const priorityOptions: SupportPriority[] = ["URGENT", "HIGH", "NORMAL", "LOW"];
+
+function priorityBadgeClass(priority: SupportPriority) {
+  switch (priority) {
+    case "URGENT":
+      return "border-red-300 bg-red-100 text-red-800";
+    case "HIGH":
+      return "border-orange-300 bg-orange-50 text-orange-800";
+    case "NORMAL":
+      return "border-blue-300 bg-blue-50 text-blue-800";
+    case "LOW":
+      return "border-green-300 bg-green-50 text-green-800";
+  }
+}
 
 function supportActionId(request: SupportRequest) {
   // Support-management endpoints operate on the original request record.
@@ -83,7 +98,12 @@ function supportActionId(request: SupportRequest) {
 
 export function AdminSupportPage() {
   const [status, setStatus] = useState<ChatSessionStatus>("PENDING");
+  const [priority, setPriority] = useState<SupportPriority | "ALL">("ALL");
   const requestsQuery = usePendingSupportRequests(status);
+  const visibleRequests =
+    requestsQuery.data?.filter(
+      (request) => priority === "ALL" || request.priority === priority,
+    ) ?? [];
   const staffQuery = useAvailableStaff();
   const actions = useSupportActions();
   const currentUserId = useAuthStore(
@@ -175,7 +195,13 @@ export function AdminSupportPage() {
           </div>
           <div className="flex flex-wrap items-center gap-3">
             <StaffAvailabilityDialog />
-            <Select value={status} onValueChange={setStatus}>
+            <Select
+              value={status}
+              onValueChange={(value) => {
+                setStatus(value);
+                setSelectedRequest(null);
+              }}
+            >
               <SelectTrigger
                 className="w-40"
                 aria-label="Support request status"
@@ -185,6 +211,26 @@ export function AdminSupportPage() {
               <SelectContent>
                 <SelectGroup>
                   {statusOptions.map((option) => (
+                    <SelectItem key={option} value={option}>
+                      {titleCase(option)}
+                    </SelectItem>
+                  ))}
+                </SelectGroup>
+              </SelectContent>
+            </Select>
+            <Select
+              value={priority}
+              onValueChange={(value) =>
+                setPriority(value as SupportPriority | "ALL")
+              }
+            >
+              <SelectTrigger className="w-40" aria-label="Support priority">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectGroup>
+                  <SelectItem value="ALL">All priorities</SelectItem>
+                  {priorityOptions.map((option) => (
                     <SelectItem key={option} value={option}>
                       {titleCase(option)}
                     </SelectItem>
@@ -219,16 +265,16 @@ export function AdminSupportPage() {
                   Select a request to review
                 </p>
               </div>
-              <Badge>{requestsQuery.data?.length ?? 0}</Badge>
+              <Badge>{visibleRequests.length}</Badge>
             </div>
             <div className="min-h-0 flex-1 overscroll-contain overflow-y-auto p-2">
               {requestsQuery.isLoading ? (
                 <SupportQueueSkeleton />
               ) : requestsQuery.isError ? (
                 <QueueError onRetry={() => requestsQuery.refetch()} />
-              ) : requestsQuery.data?.length ? (
+              ) : visibleRequests.length ? (
                 <div className="flex flex-col gap-1">
-                  {requestsQuery.data.map((request) => (
+                  {visibleRequests.map((request) => (
                     <SupportQueueItem
                       key={request.requestId}
                       request={request}
@@ -269,7 +315,13 @@ export function AdminSupportPage() {
                   ))}
                 </div>
               ) : (
-                <QueueEmpty status={status} />
+                priority === "ALL" ? (
+                  <QueueEmpty status={status} />
+                ) : (
+                  <div className="p-6 text-center text-sm text-muted-foreground">
+                    No {titleCase(priority)} priority requests in this list.
+                  </div>
+                )
               )}
             </div>
           </aside>
@@ -302,15 +354,18 @@ export function AdminSupportPage() {
                 fillAvailableHeight
                 allowCancelSupport={false}
                 canSendMessages={Boolean(
+                  selectedRequest.status === "ACTIVE" &&
                   currentUserId &&
                   selectedRequest.assignedStaff?.id === currentUserId,
                 )}
                 readOnlyReason={
-                  selectedRequest.assignedStaff
-                    ? "This request is assigned to " +
-                      selectedRequest.assignedStaff.name +
-                      ". Only the staff member who accepted it can reply."
-                    : "Accept this request before replying."
+                  selectedRequest.status === "RESOLVED"
+                    ? "This support conversation has been resolved."
+                    : selectedRequest.assignedStaff
+                      ? "This request is assigned to " +
+                        selectedRequest.assignedStaff.name +
+                        ". Only the staff member who accepted it can reply."
+                      : "Accept this request before replying."
                 }
                 headerAction={
                   <Button
@@ -584,8 +639,11 @@ function SupportQueueItem({
             {requesterName}
           </p>
           <Badge
-            variant={request.priority === "URGENT" ? "destructive" : "outline"}
-            className="shrink-0 px-1.5 text-[10px]"
+            variant="outline"
+            className={cn(
+              "shrink-0 px-1.5 text-[10px]",
+              priorityBadgeClass(request.priority),
+            )}
           >
             {titleCase(request.priority)}
           </Badge>
@@ -790,6 +848,9 @@ function CustomerProfilePanel({
         <ProfileField label="Subject" value={request.subject} />
         <ProfileField label="Priority" value={titleCase(request.priority)} />
         <ProfileField label="Status" value={titleCase(request.status)} />
+        {request.resolutionNote && (
+          <ProfileField label="Resolution note" value={request.resolutionNote} />
+        )}
         <ProfileField
           label="Created"
           value={new Date(request.createdAt).toLocaleString()}

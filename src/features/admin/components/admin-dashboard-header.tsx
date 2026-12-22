@@ -104,8 +104,10 @@ export function AdminDashboardHeader() {
             )}
           </Link>
         </Button>
-        <Button variant="ghost" size="icon" aria-label="Help">
-          <HelpCircle />
+        <Button variant="ghost" size="icon" asChild>
+          <Link href="/faq" aria-label="Help Center">
+            <HelpCircle />
+          </Link>
         </Button>
         <div className="mx-2 hidden h-8 w-px bg-border sm:block" />
         <DropdownMenu>
@@ -139,6 +141,10 @@ export function AdminDashboardHeader() {
             </DropdownMenuLabel>
             <DropdownMenuSeparator />
             <DropdownMenuGroup>
+              <DropdownMenuItem onSelect={() => router.push("/admin/settings")}>
+                <UserRound />
+                My profile
+              </DropdownMenuItem>
               <DropdownMenuItem onSelect={() => router.push("/")}>
                 <House />
                 Go to Home

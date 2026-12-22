@@ -51,18 +51,6 @@ function isDuplicateConstraintError(error: unknown) {
   );
 }
 
-function isSupportResolutionCandidateError(error: unknown) {
-  if (!axios.isAxiosError(error)) return false;
-
-  const response = JSON.stringify(error.response?.data ?? "").toLowerCase();
-  return (
-    error.response?.status === 404 ||
-    response.includes("not found") ||
-    response.includes("not assigned") ||
-    response.includes("assigned to you")
-  );
-}
-
 function identifier(source: UnknownRecord, keys: string[]) {
   for (const key of keys) {
     const value = source[key];
@@ -188,6 +176,7 @@ function normalizeSession(value: unknown, index = 0): ChatSession {
       identifier(source, [
         "supportRequestId",
         "requestId",
+        "request",
         "supportRequest",
         "supportId",
         "supportTicketId",
@@ -258,6 +247,9 @@ function normalizeSupportRequest(value: unknown, index = 0): SupportRequest {
   const nestedSession =
     source.session ?? source.chatSession ?? source.conversation ?? source.chat;
   const nestedSessionSource = asRecord(nestedSession);
+  const relatedRequest = asRecord(
+    source.request ?? source.supportRequest ?? nestedSessionSource.request,
+  );
   const session = normalizeSession(
     nestedSession && typeof nestedSession === "object" ? nestedSession : value,
     index,
@@ -268,6 +260,7 @@ function normalizeSupportRequest(value: unknown, index = 0): SupportRequest {
     identifier(source, [
       "requestId",
       "supportRequestId",
+      "request",
       "supportRequest",
       "supportId",
       "supportTicketId",
@@ -335,7 +328,8 @@ function normalizeSupportRequest(value: unknown, index = 0): SupportRequest {
       "handledById",
       "staffId",
       "assigneeId",
-    ]);
+    ]) ||
+    identifier(relatedRequest, ["assignedStaffId"]);
   const assignedStaff =
     assignedStaffRecord ??
     (assignedStaffId
@@ -354,6 +348,11 @@ function normalizeSupportRequest(value: unknown, index = 0): SupportRequest {
     status: (
       explicitStatus || (sessionId ? "ACTIVE" : "PENDING")
     ).toUpperCase() as ChatSessionStatus,
+    updatedAt: text(
+      source,
+      ["resolvedAt", "updatedAt"],
+      session.updatedAt,
+    ),
     participant: requester ?? session.participant,
     requestId,
     sessionCandidates: collectIdentifierCandidates(value),
@@ -362,7 +361,7 @@ function normalizeSupportRequest(value: unknown, index = 0): SupportRequest {
     priority: text(
       source,
       ["priority"],
-      "NORMAL",
+      text(relatedRequest, ["priority"], "NORMAL"),
     ).toUpperCase() as SupportPriority,
     requester,
     assignedStaff,
@@ -512,7 +511,7 @@ export const chatService = {
   },
 
   async getPendingSupport(status: ChatSessionStatus = "PENDING") {
-    if (status !== "PENDING") {
+    if (status === "ACTIVE") {
       const { data } = await api.get<unknown>("/chat/sessions", {
         params: { type: "SUPPORT", status },
       });
@@ -521,12 +520,26 @@ export const chatService = {
       );
     }
 
-    const { data } = await api.get<unknown>("/chat/support/pending", {
-      params: { status },
-    });
-    return findRows(data, ["requests", "sessions", "items", "results"])
-      .map(normalizeSupportRequest)
-      .filter((request) => request.status === "PENDING");
+    const requests: SupportRequest[] = [];
+    const limit = status === "RESOLVED" ? 100 : 20;
+    let page = 1;
+    let pages = 1;
+
+    do {
+      const { data } = await api.get<unknown>("/chat/support/pending", {
+        params: { status, page, limit },
+      });
+      const result = unwrapRecord(data);
+      requests.push(
+        ...findRows(result, ["requests", "sessions", "items", "results"])
+          .map(normalizeSupportRequest)
+          .filter((request) => request.status === status),
+      );
+      pages = Math.max(1, numberValue(asRecord(result.pagination), ["pages"], 1));
+      page += 1;
+    } while (status === "RESOLVED" && page <= pages);
+
+    return requests;
   },
 
   async acceptSupport(request: SupportRequest) {
@@ -604,32 +617,14 @@ export const chatService = {
   },
 
   async resolveSupport(request: SupportRequest, resolutionNote: string) {
-    // The backend has returned both a support-request ID and a chat-session ID
-    // for accepted conversations. Resolve against the active session first,
-    // then fall back to the related request ID for older API responses.
-    const candidates = [
-      request.id,
-      request.supportRequestId,
-      request.requestId,
-    ].filter(
-      (candidate, index, all): candidate is string =>
-        Boolean(candidate) && all.indexOf(candidate) === index,
-    );
-    let lastError: unknown;
-
-    for (const candidate of candidates) {
-      try {
-        return await api.patch(
-          `/chat/support/${encodeURIComponent(candidate)}/resolve`,
-          { resolutionNote },
-        );
-      } catch (error) {
-        lastError = error;
-        if (!isSupportResolutionCandidateError(error)) throw error;
-      }
+    // The resolve route looks up ChatRequest.id, not ChatSession.id.
+    if (request.status === "ACTIVE" && request.requestId === request.id) {
+      throw new Error("This chat is missing its support request ID. Refresh the support page and try again.");
     }
-
-    throw lastError ?? new Error("The support request could not be resolved.");
+    return api.patch(
+      `/chat/support/${encodeURIComponent(request.requestId)}/resolve`,
+      { resolutionNote },
+    );
   },
 
   cancelSupport(requestId: string) {

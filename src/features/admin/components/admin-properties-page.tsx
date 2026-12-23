@@ -313,12 +313,26 @@ export function AdminPropertiesPage({
                 setPage(1);
               }}
               category={category}
-              setCategory={setCategory}
+              setCategory={(value) => {
+                setCategory(value);
+                setPage(1);
+              }}
               priceRange={priceRange}
-              setPriceRange={setPriceRange}
+              setPriceRange={(value) => {
+                setPriceRange(value);
+                setPage(1);
+              }}
               featured={featured}
               setFeatured={(value) => {
                 setFeatured(value);
+                setPage(1);
+              }}
+              onClear={() => {
+                setSearch("");
+                setStatus("ALL");
+                setCategory("ALL");
+                setPriceRange("ALL");
+                setFeatured("ALL");
                 setPage(1);
               }}
             />
@@ -435,6 +449,7 @@ function PropertyFilters({
   setPriceRange,
   featured,
   setFeatured,
+  onClear,
 }: {
   search: string;
   setSearch: (value: string) => void;
@@ -446,7 +461,16 @@ function PropertyFilters({
   setPriceRange: (value: string) => void;
   featured: string;
   setFeatured: (value: string) => void;
+  onClear: () => void;
 }) {
+  const hasFilters = Boolean(
+    search ||
+      status !== "ALL" ||
+      category !== "ALL" ||
+      priceRange !== "ALL" ||
+      featured !== "ALL",
+  );
+
   return (
     <div className="flex flex-col gap-3 border-b p-5 xl:flex-row">
       <div className="relative min-w-0 flex-1">
@@ -483,6 +507,15 @@ function PropertyFilters({
           placeholder="All Placements"
           items={["ALL", "FEATURED", "EXPIRED", "NOT_FEATURED"]}
         />
+        <Button
+          type="button"
+          variant="outline"
+          className="h-10"
+          disabled={!hasFilters}
+          onClick={onClear}
+        >
+          Clear filters
+        </Button>
       </div>
     </div>
   );

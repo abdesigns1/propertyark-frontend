@@ -8,7 +8,7 @@ import {
   Clock3,
   Download,
   FileBadge,
-  SearchCheck,
+  Info,
 } from "lucide-react";
 import { AdminWorkspace } from "@/features/admin/components/admin-workspace";
 import { AdminKycDocumentPreview } from "@/features/admin/components/admin-kyc-document-preview";
@@ -16,6 +16,7 @@ import { AdminStatCard } from "@/features/admin/components/admin-stat-card";
 import { AdminTablePagination } from "@/features/admin/components/admin-table-pagination";
 import {
   useAdminKycRequests,
+  useAdminKycProcessingTime,
   useAdminKycStats,
 } from "@/features/admin/hooks/use-admin-dashboard";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
@@ -33,8 +34,16 @@ import {
   DialogDescription,
   DialogHeader,
   DialogTitle,
+  DialogTrigger,
 } from "@/components/ui/dialog";
 import { Skeleton } from "@/components/ui/skeleton";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import {
   Table,
   TableBody,
@@ -44,14 +53,21 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import type { AdminKycRequest, AdminKycStats } from "@/services/admin.service";
+import type {
+  AdminKycRequest,
+  AdminKycStats,
+  KycProcessingPeriod,
+} from "@/services/admin.service";
 import { cn } from "@/lib/utils";
 
 export function AdminKycPage() {
   const [page, setPage] = useState(1);
   const [status, setStatus] = useState("ALL");
+  const [processingPeriod, setProcessingPeriod] =
+    useState<KycProcessingPeriod>("ALL");
   const query = useAdminKycRequests(page, status, "VENDOR");
   const stats = useAdminKycStats();
+  const processingTime = useAdminKycProcessingTime(processingPeriod);
   const requests = query.data?.requests ?? [];
   const currentPage = query.data?.pagination.page ?? page;
   const totalPages = query.data?.pagination.pages ?? 1;
@@ -65,13 +81,15 @@ export function AdminKycPage() {
 
   function exportReport() {
     const csv = [
-      ["Name", "Email", "Role", "Status", "Submitted"],
+      ["Name", "Email", "Role", "Status", "KYC activity"],
       ...requests.map((item) => [
         item.fullName,
         item.email,
         item.role,
         item.status,
-        item.submittedAt,
+        item.dateIsAccountCreation
+          ? `Account joined ${item.submittedAt}`
+          : item.submittedAt,
       ]),
     ]
       .map((row) =>
@@ -100,18 +118,30 @@ export function AdminKycPage() {
               Manage and review identification documents submitted by vendors.
             </p>
           </div>
-          <div className="flex gap-2">
-            <Button variant="outline" onClick={exportReport}>
-              <Download data-icon="inline-start" />
-              Export Report
-            </Button>
-            <Button disabled>
-              <SearchCheck data-icon="inline-start" />
-              Bulk Approve
-            </Button>
-          </div>
+          <Button variant="outline" onClick={exportReport}>
+            <Download data-icon="inline-start" />
+            Export Report
+          </Button>
         </header>
-        <KycStats stats={stats.data} loading={stats.isLoading} />
+        <KycStats
+          stats={stats.data}
+          loading={stats.isLoading}
+          processingPeriod={processingPeriod}
+          onProcessingPeriodChange={setProcessingPeriod}
+          processingHours={
+            processingPeriod === "ALL"
+              ? stats.data?.averageProcessingHours
+              : processingTime.data?.averageHours
+          }
+          processingDetails={
+            processingPeriod === "ALL" ? undefined : processingTime.data
+          }
+          processingLoading={
+            processingPeriod === "ALL"
+              ? stats.isLoading
+              : processingTime.isLoading
+          }
+        />
         <Card className="mt-8 overflow-hidden py-0">
           <CardHeader className="flex flex-col gap-4 border-b p-5 lg:flex-row lg:items-center lg:justify-between">
             <Tabs
@@ -200,21 +230,137 @@ const statConfig = [
 function KycStats({
   stats,
   loading,
+  processingPeriod,
+  onProcessingPeriodChange,
+  processingHours,
+  processingDetails,
+  processingLoading,
 }: {
   stats?: AdminKycStats;
   loading: boolean;
+  processingPeriod: KycProcessingPeriod;
+  onProcessingPeriodChange: (period: KycProcessingPeriod) => void;
+  processingHours?: number | null;
+  processingDetails?: {
+    decisionsInPeriod: number;
+    measuredReviews: number;
+  } | null;
+  processingLoading: boolean;
 }) {
+  const processingTime =
+    processingHours == null || !Number.isFinite(processingHours)
+      ? "—"
+      : processingHours < 1
+        ? `${Math.max(1, Math.round(processingHours * 60))} min`
+        : `${Number(processingHours.toFixed(1))} hrs`;
+
   return (
     <section className="mt-8 grid gap-5 sm:grid-cols-2 xl:grid-cols-5">
       {statConfig.map(({ key, label, icon, tone }) => (
         <AdminStatCard
           key={key}
           label={label}
-          value={`${stats?.[key] ?? 0}${key === "averageProcessingHours" ? " hrs" : ""}`}
-          note="Live verification overview"
+          action={
+            key === "averageProcessingHours" ? (
+              <Dialog>
+                <DialogTrigger asChild>
+                  <Button
+                    variant="ghost"
+                    size="icon-sm"
+                    aria-label="How average KYC processing time is calculated"
+                  >
+                    <Info className="size-4" />
+                  </Button>
+                </DialogTrigger>
+                <DialogContent>
+                  <DialogHeader>
+                    <DialogTitle>
+                      How is processing time calculated?
+                    </DialogTitle>
+                    <DialogDescription>
+                      We start a clock when a vendor uploads their NIN. We stop
+                      it when an admin approves or rejects that NIN.
+                    </DialogDescription>
+                  </DialogHeader>
+                  <div className="space-y-3 text-sm leading-6 text-foreground">
+                    <p>
+                      We add the waiting times for reviews we can measure, then
+                      divide by the number of those reviews. For example, if one
+                      took 2 hours and another took 4 hours, the average is 3
+                      hours.
+                    </p>
+                    <p>
+                      Today, This week, and This month use the date the admin
+                      made the decision. An upload from last week approved today
+                      counts under Today.
+                    </p>
+                    <p>
+                      A dash means we cannot calculate a reliable average for
+                      the selected period. There may be no decisions, or the
+                      activity history may be unavailable. A decision without a
+                      matching NIN upload time cannot be measured.
+                    </p>
+                    {processingDetails && (
+                      <p className="rounded-lg bg-muted p-3 font-medium">
+                        For this period: {processingDetails.decisionsInPeriod}{" "}
+                        decision
+                        {processingDetails.decisionsInPeriod === 1
+                          ? ""
+                          : "s"}, {processingDetails.measuredReviews} with a
+                        matching upload time.
+                      </p>
+                    )}
+                  </div>
+                </DialogContent>
+              </Dialog>
+            ) : undefined
+          }
+          value={
+            key === "averageProcessingHours"
+              ? processingTime
+              : `${stats?.[key] ?? 0}`
+          }
+          note={
+            key === "averageProcessingHours" ? (
+              <div className="space-y-2">
+                <Select
+                  value={processingPeriod}
+                  onValueChange={(value) =>
+                    onProcessingPeriodChange(value as KycProcessingPeriod)
+                  }
+                >
+                  <SelectTrigger
+                    className="h-8 w-full text-xs text-foreground"
+                    aria-label="Processing time period"
+                  >
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="TODAY">Today</SelectItem>
+                    <SelectItem value="WEEK">This week</SelectItem>
+                    <SelectItem value="MONTH">This month</SelectItem>
+                    <SelectItem value="ALL">All time</SelectItem>
+                  </SelectContent>
+                </Select>
+                <p>
+                  {processingDetails && !processingLoading
+                    ? processingDetails.decisionsInPeriod === 0
+                      ? "No decisions found for this period"
+                      : processingDetails.measuredReviews === 0
+                        ? `${processingDetails.decisionsInPeriod} decisions found; no matching NIN upload times`
+                        : `${processingDetails.measuredReviews} of ${processingDetails.decisionsInPeriod} decisions had matching upload times`
+                    : "From NIN upload to decision; filtered by decision date"}
+                </p>
+              </div>
+            ) : (
+              "Live verification overview"
+            )
+          }
           icon={icon}
           tone={tone}
-          loading={loading}
+          loading={
+            key === "averageProcessingHours" ? processingLoading : loading
+          }
         />
       ))}
     </section>
@@ -233,7 +379,7 @@ function KycTable({ requests }: { requests: AdminKycRequest[] }) {
               <TableHead className="pl-6">User</TableHead>
               <TableHead>User Type</TableHead>
               <TableHead>Documents</TableHead>
-              <TableHead>Last updated</TableHead>
+              <TableHead>KYC activity</TableHead>
               <TableHead>Status</TableHead>
               <TableHead className="pr-6 text-right">Actions</TableHead>
             </TableRow>
@@ -285,6 +431,9 @@ function KycTable({ requests }: { requests: AdminKycRequest[] }) {
                   </Button>
                 </TableCell>
                 <TableCell>
+                  {item.dateIsAccountCreation && (
+                    <span className="mr-1 text-muted-foreground">Joined</span>
+                  )}
                   {new Intl.DateTimeFormat("en", {
                     month: "short",
                     day: "numeric",

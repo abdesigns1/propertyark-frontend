@@ -3,7 +3,11 @@ import { adminService } from "@/services/admin.service";
 import { propertyService } from "@/services/property.service";
 import { inspectionService } from "@/services/inspection.service";
 import { shortletBookingService } from "@/services/shortlet-booking.service";
-import type { AdminManagedProperty, AdminUser } from "@/services/admin.service";
+import type {
+  AdminManagedProperty,
+  AdminUser,
+  KycProcessingPeriod,
+} from "@/services/admin.service";
 
 export interface AdminGrowthHistory {
   users: AdminUser[];
@@ -158,6 +162,20 @@ export function useAdminKycStats(enabled = true) {
     queryKey: ["admin", "kyc", "stats"],
     queryFn: adminService.getKycStats,
     enabled,
+    staleTime: 60_000,
+    refetchInterval: 60_000,
+    refetchIntervalInBackground: false,
+    refetchOnWindowFocus: true,
+  });
+}
+
+export function useAdminKycProcessingTime(
+  period: KycProcessingPeriod,
+) {
+  return useQuery({
+    queryKey: ["admin", "kyc", "processing-time", period],
+    queryFn: () => adminService.getKycProcessingTime(period),
+    enabled: period !== "ALL",
     staleTime: 60_000,
     refetchInterval: 60_000,
     refetchIntervalInBackground: false,

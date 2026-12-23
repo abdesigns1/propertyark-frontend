@@ -43,6 +43,7 @@ export interface AdminUser {
   role: string;
   isVerified: boolean;
   ninVerificationStatus?: string;
+  ninVerifiedAt?: string | null;
   createdAt: string;
   updatedAt?: string;
   lastLogin?: string | null;
@@ -74,6 +75,8 @@ export interface AdminKycRequest {
   role: string;
   status: string;
   submittedAt: string;
+  hasKycActivityDate?: boolean;
+  dateIsAccountCreation?: boolean;
   documentUrl: string | null;
   documentName: string;
   rejectionReason?: string | null;
@@ -86,8 +89,10 @@ export interface AdminKycStats {
   rejected: number;
   verified: number;
   verifiedToday: number;
-  averageProcessingHours: number;
+  averageProcessingHours: number | null;
 }
+
+export type KycProcessingPeriod = "ALL" | "TODAY" | "WEEK" | "MONTH";
 
 export interface AdminKycFilters {
   status?: string;
@@ -656,7 +661,12 @@ function userToKycRequest(user: AdminUser): AdminKycRequest | null {
     email: user.email,
     role: user.role,
     status,
-    submittedAt: user.updatedAt ?? user.createdAt,
+    // Account updatedAt also changes for unrelated activity such as property
+    // listings. Prefer the KYC decision date when exposed by the API, then
+    // use the stable account creation date for older responses.
+    submittedAt: user.ninVerifiedAt ?? user.createdAt,
+    hasKycActivityDate: Boolean(user.ninVerifiedAt),
+    dateIsAccountCreation: !user.ninVerifiedAt,
     documentUrl,
     documentName: kycDocumentName(
       documentUrl,
@@ -666,6 +676,139 @@ function userToKycRequest(user: AdminUser): AdminKycRequest | null {
     phone: user.phone,
     location: user.location,
   };
+}
+
+async function getKycDecisionDates() {
+  const dates = new Map<string, string>();
+  const actions = ["VERIFY_VENDOR_NIN", "REJECT_VENDOR_NIN"] as const;
+  const responses = await Promise.allSettled(
+    actions.map((action) =>
+      api.get<unknown>("/activity/", {
+        params: { entityType: "USER", action, page: 1, limit: 1000 },
+      }),
+    ),
+  );
+
+  responses.forEach((response, index) => {
+    if (response.status !== "fulfilled") return;
+    const payload = record(record(response.value.data).data);
+    const activities = Array.isArray(payload.activities)
+      ? payload.activities
+      : [];
+    activities.forEach((value) => {
+      const activity = record(value);
+      const vendorId = text(activity, ["entityId"]);
+      const date = text(activity, ["timeline", "createdAt"]);
+      if (!vendorId || !date || !Number.isFinite(new Date(date).getTime())) {
+        return;
+      }
+      const key = `${actions[index]}:${vendorId}`;
+      const previous = dates.get(key);
+      if (
+        !previous ||
+        new Date(date).getTime() > new Date(previous).getTime()
+      ) {
+        dates.set(key, date);
+      }
+    });
+  });
+
+  return dates;
+}
+
+interface KycActivityEvent {
+  vendorId: string;
+  timestamp: number;
+}
+
+function kycProcessingPeriodStart(period: KycProcessingPeriod, now: Date) {
+  if (period === "ALL") return null;
+  const start = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  if (period === "WEEK") {
+    start.setDate(start.getDate() - ((start.getDay() + 6) % 7));
+  } else if (period === "MONTH") {
+    start.setDate(1);
+  }
+  return start;
+}
+
+async function getKycActivityEvents(action: string) {
+  const { data } = await api.get<unknown>("/activity/", {
+    params: { entityType: "USER", action, page: 1, limit: 1000 },
+  });
+  const payload = record(record(data).data);
+  const pagination = record(payload.pagination);
+  // A truncated history would produce a misleading average.
+  if (number(pagination, ["pages"]) > 1) return null;
+
+  const activities = Array.isArray(payload.activities)
+    ? payload.activities
+    : [];
+  return activities.flatMap((value): KycActivityEvent[] => {
+    const activity = record(value);
+    const vendorId = text(activity, ["entityId"]);
+    const timestamp = new Date(
+      text(activity, ["timeline", "createdAt"]),
+    ).getTime();
+    return vendorId && Number.isFinite(timestamp)
+      ? [{ vendorId, timestamp }]
+      : [];
+  });
+}
+
+async function getAverageKycProcessingHours(
+  period: KycProcessingPeriod = "ALL",
+) {
+  try {
+    const now = new Date();
+    const startDate = kycProcessingPeriodStart(period, now);
+    const [uploads, approvals, rejections] = await Promise.all([
+      getKycActivityEvents("UPLOAD_NIN"),
+      getKycActivityEvents("VERIFY_VENDOR_NIN"),
+      getKycActivityEvents("REJECT_VENDOR_NIN"),
+    ]);
+    if (!uploads || !approvals || !rejections) return null;
+
+    const uploadsByVendor = new Map<string, number[]>();
+    uploads.forEach(({ vendorId, timestamp }) => {
+      const times = uploadsByVendor.get(vendorId) ?? [];
+      times.push(timestamp);
+      uploadsByVendor.set(vendorId, times);
+    });
+    uploadsByVendor.forEach((times) => times.sort((a, b) => a - b));
+
+    const lastDecisionByVendor = new Map<string, number>();
+    const decisions = [...approvals, ...rejections]
+      .filter(({ timestamp }) => timestamp <= now.getTime())
+      .sort((a, b) => a.timestamp - b.timestamp);
+    let totalMilliseconds = 0;
+    let measuredReviews = 0;
+    let decisionsInPeriod = 0;
+
+    decisions.forEach(({ vendorId, timestamp }) => {
+      const isInPeriod = !startDate || timestamp >= startDate.getTime();
+      if (isInPeriod) decisionsInPeriod += 1;
+      const previousDecision = lastDecisionByVendor.get(vendorId) ?? 0;
+      const upload = uploadsByVendor
+        .get(vendorId)
+        ?.findLast((time) => time > previousDecision && time <= timestamp);
+      if (upload !== undefined && isInPeriod) {
+        totalMilliseconds += timestamp - upload;
+        measuredReviews += 1;
+      }
+      lastDecisionByVendor.set(vendorId, timestamp);
+    });
+
+    return {
+      averageHours: measuredReviews
+        ? totalMilliseconds / measuredReviews / 3_600_000
+        : null,
+      decisionsInPeriod,
+      measuredReviews,
+    };
+  } catch {
+    return null;
+  }
 }
 
 function matchesKycFilters(request: AdminKycRequest, filters: AdminKycFilters) {
@@ -830,17 +973,51 @@ export const adminService = {
     const historical = usersData.data.users
       .map(userToKycRequest)
       .filter((item): item is AdminKycRequest => Boolean(item));
+    if (
+      historical.some(
+        (item) =>
+          item.hasKycActivityDate === false &&
+          (item.status === "VERIFIED" || item.status === "REJECTED"),
+      )
+    ) {
+      const decisionDates = await getKycDecisionDates();
+      historical.forEach((item) => {
+        if (item.hasKycActivityDate !== false) return;
+        const action =
+          item.status === "VERIFIED"
+            ? "VERIFY_VENDOR_NIN"
+            : item.status === "REJECTED"
+              ? "REJECT_VENDOR_NIN"
+              : null;
+        const date = action && decisionDates.get(`${action}:${item.userId}`);
+        if (!date) return;
+        item.submittedAt = date;
+        item.hasKycActivityDate = true;
+        item.dateIsAccountCreation = false;
+      });
+    }
     const records = new Map(historical.map((item) => [item.userId, item]));
 
     // The NIN queue is authoritative for pending documents and submission data.
     pending.forEach((item) => records.set(item.userId, item));
     const requests = [...records.values()]
       .filter((request) => matchesKycFilters(request, filters))
-      .sort(
-        (first, second) =>
+      .sort((first, second) => {
+        if (
+          first.hasKycActivityDate === false &&
+          second.hasKycActivityDate !== false
+        )
+          return 1;
+        if (
+          second.hasKycActivityDate === false &&
+          first.hasKycActivityDate !== false
+        )
+          return -1;
+        return (
           new Date(second.submittedAt).getTime() -
-          new Date(first.submittedAt).getTime(),
-      );
+          new Date(first.submittedAt).getTime()
+        );
+      });
     const total = requests.length;
     const pages = Math.max(1, Math.ceil(total / limit));
     const start = (page - 1) * limit;
@@ -923,7 +1100,9 @@ export const adminService = {
               "avgProcessingTime",
               "averageProcessingTime",
               "processingTimeHours",
-            ]) ?? 0,
+            ]) ??
+            (await getAverageKycProcessingHours())?.averageHours ??
+            null,
         } satisfies AdminKycStats;
       }
     } catch {
@@ -951,7 +1130,9 @@ export const adminService = {
     ).length;
     const derivedVerifiedToday = requests.filter(
       (request) =>
-        request.status === "VERIFIED" && isToday(request.submittedAt),
+        request.status === "VERIFIED" &&
+        request.hasKycActivityDate !== false &&
+        isToday(request.submittedAt),
     ).length;
     return {
       pending: derivedPending,
@@ -965,9 +1146,14 @@ export const adminService = {
           "avgProcessingTime",
           "averageProcessingTime",
           "processingTimeHours",
-        ]) ?? 0,
+        ]) ??
+        (await getAverageKycProcessingHours())?.averageHours ??
+        null,
     } satisfies AdminKycStats;
   },
+
+  getKycProcessingTime: (period: KycProcessingPeriod) =>
+    getAverageKycProcessingHours(period),
 
   reviewKyc: (
     userId: string,

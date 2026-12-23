@@ -25,6 +25,13 @@ export interface ReportDateFilter {
   endDate?: string;
 }
 
+export interface ReportInquiryConversion {
+  rate: number | null;
+  change: number | null;
+  completed: number;
+  total: number;
+}
+
 export interface ReportCategory {
   label: string;
   value: number;
@@ -194,6 +201,90 @@ function buildLocations(properties: AdminManagedProperty[]): ReportLocation[] {
 }
 
 export const adminReportsService = {
+  getInquiryConversion: async (
+    filter: ReportDateFilter,
+  ): Promise<ReportInquiryConversion> => {
+    const range = reportDateRange(filter);
+    if (!range) {
+      const { data } = await api.get<unknown>("/inquiries/admin/stats");
+      const stats = asRecord(asRecord(data).data).stats;
+      const total = Number(asRecord(stats).total);
+      const completed = Number(asRecord(stats).completed);
+      if (!Number.isFinite(total) || !Number.isFinite(completed)) {
+        throw new Error("Inquiry statistics are unavailable");
+      }
+      return {
+        rate: total ? Math.round((completed / total) * 1000) / 10 : null,
+        change: null,
+        completed,
+        total,
+      };
+    }
+
+    const duration = range.end.getTime() - range.start.getTime();
+    const previousRange = {
+      start: new Date(range.start.getTime() - duration - 1),
+      end: new Date(range.start.getTime() - 1),
+    };
+    const current = { total: 0, completed: 0 };
+    const previous = { total: 0, completed: 0 };
+    let page = 1;
+    let pages = 1;
+
+    do {
+      const { data } = await api.get<unknown>("/inquiries/vendor", {
+        params: { page, limit: 250 },
+      });
+      const payload = asRecord(asRecord(data).data);
+      if (!Array.isArray(payload.inquiries)) {
+        throw new Error("Inquiry history is unavailable");
+      }
+      const pagination = asRecord(payload.pagination);
+      pages = Number(pagination.pages);
+      if (!Number.isFinite(pages) || pages < 0) {
+        throw new Error("Inquiry pagination is unavailable");
+      }
+
+      for (const value of payload.inquiries) {
+        const inquiry = asRecord(value);
+        const createdAt = new Date(String(inquiry.createdAt ?? ""));
+        if (!Number.isFinite(createdAt.getTime())) continue;
+        const bucket = isWithinRange(createdAt.toISOString(), range)
+          ? current
+          : isWithinRange(createdAt.toISOString(), previousRange)
+            ? previous
+            : null;
+        if (!bucket) continue;
+        bucket.total += 1;
+        if (inquiry.isCompleted === true) bucket.completed += 1;
+      }
+
+      // The backend returns newest inquiries first. Earlier pages cannot
+      // contain a record in either comparison period once this point is passed.
+      const last = asRecord(payload.inquiries.at(-1));
+      const oldest = new Date(String(last.createdAt ?? "")).getTime();
+      if (Number.isFinite(oldest) && oldest < previousRange.start.getTime()) {
+        break;
+      }
+      page += 1;
+    } while (page <= pages);
+
+    const rate = current.total
+      ? Math.round((current.completed / current.total) * 1000) / 10
+      : null;
+    const previousRate = previous.total
+      ? Math.round((previous.completed / previous.total) * 1000) / 10
+      : null;
+    return {
+      rate,
+      change:
+        rate !== null && previousRate !== null
+          ? Math.round((rate - previousRate) * 10) / 10
+          : null,
+      completed: current.completed,
+      total: current.total,
+    };
+  },
   getAnalytics: async (): Promise<AdminReportsAnalytics> => {
     const [overviewResult, usersResult, propertiesResult, activitiesResult] =
       await Promise.allSettled([
@@ -281,9 +372,10 @@ export function filterReportsAnalytics(
 
 export function reportDateRange(filter: ReportDateFilter) {
   if (filter.period === "default") return null;
-  const end = filter.endDate
-    ? new Date(`${filter.endDate}T23:59:59.999`)
-    : new Date();
+  const end =
+    filter.period === "custom" && filter.endDate
+      ? new Date(`${filter.endDate}T23:59:59.999`)
+      : new Date();
   let start: Date;
 
   if (filter.period === "custom") {

@@ -31,7 +31,10 @@ import {
   financeDataFromActivities,
   transactionCountsByLocation,
 } from "@/features/admin/lib/admin-reports-finance";
-import { useAdminReportsAnalytics } from "@/features/admin/hooks/use-admin-reports";
+import {
+  useAdminInquiryConversion,
+  useAdminReportsAnalytics,
+} from "@/features/admin/hooks/use-admin-reports";
 import { Button } from "@/components/ui/button";
 import { Field, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
@@ -57,6 +60,11 @@ export function AdminReportsPage() {
   const [showCustomRange, setShowCustomRange] = useState(false);
   const [customRange, setCustomRange] = useState(() => defaultCustomRange());
   const reportsQuery = useAdminReportsAnalytics();
+  const conversionQuery = useAdminInquiryConversion({
+    period,
+    startDate: customRange.start,
+    endDate: customRange.end,
+  });
   const analytics = useMemo(
     () =>
       reportsQuery.data
@@ -126,11 +134,20 @@ export function AdminReportsPage() {
       tone: "blue",
     },
     {
-      label: "Conv. Rate",
-      value: `${finance.summary.conversionRate}%`,
-      change: finance.summary.conversionChange,
+      label: "Inquiry Conversion",
+      value:
+        conversionQuery.data?.rate == null
+          ? "—"
+          : `${conversionQuery.data.rate}%`,
+      change: conversionQuery.data?.change ?? null,
+      changeUnit: "pp",
       icon: ChartNoAxesCombined,
       tone: "orange",
+      note: conversionQuery.isError
+        ? "Inquiry data unavailable"
+        : conversionQuery.data?.total
+          ? `${conversionQuery.data.completed} of ${conversionQuery.data.total} inquiries completed${period === "default" ? "" : "; change vs previous period"}`
+          : "No inquiries in this period",
     },
   ] as const;
 
@@ -141,7 +158,12 @@ export function AdminReportsPage() {
       ["Total Listings", analytics?.totalListings ?? 0],
       ["Total Revenue", finance.summary.totalRevenue],
       ["Total Transactions", finance.summary.totalTransactions],
-      ["Transaction Completion Rate", `${finance.summary.conversionRate}%`],
+      [
+        "Inquiry Conversion Rate",
+        conversionQuery.data?.rate == null
+          ? "Unavailable"
+          : `${conversionQuery.data.rate}%`,
+      ],
       ...(analytics?.categories ?? []).map((item) => [
         `Category: ${item.label}`,
         `${item.value}%`,
@@ -253,9 +275,14 @@ export function AdminReportsPage() {
             ? Array.from({ length: 5 }, (_, index) => (
                 <Skeleton key={index} className="h-36 rounded-xl" />
               ))
-            : stats.map((stat) => (
-                <ReportStatCard key={stat.label} {...stat} />
-              ))}
+            : stats.map((stat) =>
+                stat.label === "Inquiry Conversion" &&
+                conversionQuery.isLoading ? (
+                  <Skeleton key={stat.label} className="h-36 rounded-xl" />
+                ) : (
+                  <ReportStatCard key={stat.label} {...stat} />
+                ),
+              )}
         </section>
 
         <div className="mt-8 grid items-start gap-6 xl:grid-cols-[minmax(0,2.05fr)_380px]">
@@ -306,7 +333,9 @@ export function AdminReportsPage() {
 interface ReportStatCardProps {
   label: string;
   value: string;
-  change: number;
+  change: number | null;
+  changeUnit?: "pp";
+  note?: string;
   icon: typeof WalletCards;
   tone: "blue" | "orange";
 }
@@ -315,37 +344,41 @@ function ReportStatCard({
   label,
   value,
   change,
+  changeUnit,
+  note,
   icon: Icon,
   tone,
 }: ReportStatCardProps) {
-  const positive = change > 0;
+  const positive = change !== null && change > 0;
   return (
     <AdminStatCard
       label={label}
       value={value}
-      note="Compared with the previous period"
+      note={note ?? "Compared with the previous period"}
       icon={Icon}
       tone={tone === "blue" ? "primary" : "secondary"}
       action={
-        <span
-          className={cn(
-            "inline-flex items-center gap-1 text-xs font-medium",
-            positive
-              ? "text-success"
-              : change < 0
-                ? "text-destructive"
-                : "text-muted-foreground",
-          )}
-        >
-          {positive ? (
-            <ArrowUpRight className="size-3" />
-          ) : change < 0 ? (
-            <ArrowDownRight className="size-3" />
-          ) : (
-            "−"
-          )}
-          {Math.abs(change).toFixed(1)}%
-        </span>
+        change === null ? undefined : (
+          <span
+            className={cn(
+              "inline-flex items-center gap-1 text-xs font-medium",
+              positive
+                ? "text-success"
+                : change !== null && change < 0
+                  ? "text-destructive"
+                  : "text-muted-foreground",
+            )}
+          >
+            {positive ? (
+              <ArrowUpRight className="size-3" />
+            ) : change !== null && change < 0 ? (
+              <ArrowDownRight className="size-3" />
+            ) : (
+              "−"
+            )}
+            {`${Math.abs(change).toFixed(1)}${changeUnit ?? "%"}`}
+          </span>
+        )
       }
     />
   );

@@ -13,6 +13,7 @@ import { HomepageAnnouncementMarquee } from "@/components/shared/site-announceme
 import { WhatsAppChatBubble } from "@/components/shared/whatsapp-chat-bubble";
 import { HomepageVideoGuides } from "@/components/marketing/homepage-video-guides";
 import { HomepageBlogPosts } from "@/components/marketing/homepage-blog-posts";
+import { SeasonalHomepageBanner } from "@/components/marketing/seasonal-homepage";
 import {
   blogPostSummary,
   getPublishedBlogPosts,
@@ -42,6 +43,7 @@ export default async function HomePage() {
       >
         <PropertySearchForm />
       </div>
+      {/* <SeasonalHomepageBanner /> */}
       <HomepageAnnouncementMarquee className="mt-8 sm:mt-10" />
       {/* <HomepageSeoIntro /> */}
       <FeaturedListings />

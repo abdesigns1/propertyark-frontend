@@ -226,6 +226,52 @@
     animation-play-state: paused;
   }
 
+  .holiday-sparkle {
+    animation: holiday-sparkle 3s ease-in-out infinite;
+  }
+
+  .holiday-sparkle:nth-child(2n) {
+    animation-delay: 0.8s;
+  }
+
+  .holiday-bauble {
+    transform-origin: top center;
+    animation: holiday-bauble 3.8s ease-in-out infinite;
+  }
+
+  .holiday-bauble:nth-child(2n) {
+    animation-delay: -1.4s;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .holiday-sparkle,
+    .holiday-bauble {
+      animation: none;
+    }
+  }
+
+  @keyframes holiday-sparkle {
+    0%,
+    100% {
+      opacity: 0.35;
+      transform: translateY(0) scale(0.8);
+    }
+    50% {
+      opacity: 1;
+      transform: translateY(-5px) scale(1.15);
+    }
+  }
+
+  @keyframes holiday-bauble {
+    0%,
+    100% {
+      transform: rotate(-7deg);
+    }
+    50% {
+      transform: rotate(7deg);
+    }
+  }
+
   @keyframes testimonial-marquee {
     from {
       transform: translateX(0);

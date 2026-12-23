@@ -1,5 +1,6 @@
 import Image from "next/image";
 import { Navbar } from "@/components/shared/navbar";
+import { SeasonalHeroGreeting } from "@/components/marketing/seasonal-homepage";
 // import { HeroMarketActivity } from "@/components/marketing/hero-market-activity";
 
 export function Hero() {
@@ -7,7 +8,7 @@ export function Hero() {
     <>
       <Navbar />
 
-      <section className="relative isolate min-h-[400px] overflow-hidden pb-16 pt-28 sm:min-h-[450px] sm:pb-28 sm:pt-40 lg:min-h-[470px] lg:pb-36">
+      <section className="relative isolate min-h-[400px] overflow-hidden pb-24 pt-28 sm:min-h-[450px] sm:pb-28 sm:pt-40 lg:min-h-[470px] lg:pb-36">
         {/* Background image + overlay */}
         <div className="absolute inset-0 -z-10">
           <Image
@@ -24,6 +25,7 @@ export function Hero() {
         <div className="mx-auto grid max-w-7xl grid-cols-1 items-center px-4 sm:px-6 lg:px-8">
           {/* Left: copy */}
           <div className="text-center lg:text-left">
+            <SeasonalHeroGreeting />
             <h1 className="mx-auto max-w-[20ch] text-[1.9rem] font-semibold leading-[1.12] text-white sm:max-w-none sm:text-5xl sm:leading-tight lg:mx-0">
               Find Verified Property
               <br className="hidden sm:block" />

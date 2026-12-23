@@ -178,6 +178,17 @@ export async function GET(request: Request) {
     const requestedDays = Number(new URL(request.url).searchParams.get("days"));
     const days = [7, 28, 90].includes(requestedDays) ? requestedDays : 28;
     const dateRanges = [{ startDate: `${days - 1}daysAgo`, endDate: "today" }];
+    const publicPagesOnly = {
+      notExpression: {
+        filter: {
+          fieldName: "pagePath",
+          stringFilter: {
+            matchType: "FULL_REGEXP",
+            value: "/(admin|staff)(/.*)?",
+          },
+        },
+      },
+    };
     let accessToken: string;
     if (hasFederation && projectNumber && poolId && providerId) {
       const oidcToken =
@@ -211,15 +222,21 @@ export async function GET(request: Request) {
           requests: [
             {
               dateRanges,
+              dimensionFilter: publicPagesOnly,
               metrics: [
                 "activeUsers",
                 "sessions",
                 "screenPageViews",
                 "newUsers",
+                "engagementRate",
+                "averageSessionDuration",
+                "eventCount",
+                "engagedSessions",
               ].map((name) => ({ name })),
             },
             {
               dateRanges,
+              dimensionFilter: publicPagesOnly,
               dimensions: [{ name: "date" }],
               metrics: [{ name: "activeUsers" }, { name: "sessions" }],
               limit: days,
@@ -227,6 +244,7 @@ export async function GET(request: Request) {
             },
             {
               dateRanges,
+              dimensionFilter: publicPagesOnly,
               dimensions: [{ name: "pagePath" }],
               metrics: [{ name: "screenPageViews" }],
               limit: 10,
@@ -236,10 +254,35 @@ export async function GET(request: Request) {
             },
             {
               dateRanges,
+              dimensionFilter: publicPagesOnly,
               dimensions: [{ name: "sessionDefaultChannelGroup" }],
               metrics: [{ name: "sessions" }],
               limit: 10,
               orderBys: [{ metric: { metricName: "sessions" }, desc: true }],
+            },
+            {
+              dateRanges,
+              dimensionFilter: publicPagesOnly,
+              dimensions: [{ name: "country" }],
+              metrics: [{ name: "activeUsers" }],
+              limit: 10,
+              orderBys: [{ metric: { metricName: "activeUsers" }, desc: true }],
+            },
+            {
+              dateRanges,
+              dimensionFilter: publicPagesOnly,
+              dimensions: [{ name: "deviceCategory" }],
+              metrics: [{ name: "activeUsers" }],
+              limit: 10,
+              orderBys: [{ metric: { metricName: "activeUsers" }, desc: true }],
+            },
+            {
+              dateRanges,
+              dimensionFilter: publicPagesOnly,
+              dimensions: [{ name: "eventName" }],
+              metrics: [{ name: "eventCount" }],
+              limit: 10,
+              orderBys: [{ metric: { metricName: "eventCount" }, desc: true }],
             },
           ],
         }),
@@ -261,13 +304,14 @@ export async function GET(request: Request) {
       );
     }
     const data = (await reportResponse.json()) as { reports?: GaReport[] };
-    if (!data.reports || data.reports.length !== 4) {
+    if (!data.reports || data.reports.length !== 7) {
       return json(
         { error: "Google Analytics returned an incomplete report." },
         502,
       );
     }
-    const [summary, trend, pages, channels] = data.reports;
+    const [summary, trend, pages, channels, countries, devices, events] =
+      data.reports;
     const totals = summary.rows?.[0];
     return json({
       days,
@@ -276,6 +320,10 @@ export async function GET(request: Request) {
         sessions: metric(totals, 1),
         views: metric(totals, 2),
         newUsers: metric(totals, 3),
+        engagementRate: metric(totals, 4),
+        averageSessionDuration: metric(totals, 5),
+        events: metric(totals, 6),
+        engagedSessions: metric(totals, 7),
       },
       trend: (trend.rows ?? []).map((row) => ({
         date: dimension(row),
@@ -289,6 +337,18 @@ export async function GET(request: Request) {
       channels: (channels.rows ?? []).map((row) => ({
         name: dimension(row),
         sessions: metric(row),
+      })),
+      countries: (countries.rows ?? []).map((row) => ({
+        name: dimension(row),
+        users: metric(row),
+      })),
+      devices: (devices.rows ?? []).map((row) => ({
+        name: dimension(row),
+        users: metric(row),
+      })),
+      events: (events.rows ?? []).map((row) => ({
+        name: dimension(row),
+        count: metric(row),
       })),
     });
   } catch (error) {

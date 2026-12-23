@@ -2,7 +2,16 @@
 
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Activity, Eye, RefreshCw, Users, UserPlus } from "lucide-react";
+import {
+  Activity,
+  Eye,
+  RefreshCw,
+  Users,
+  UserPlus,
+  Clock3,
+  MousePointerClick,
+  ChartNoAxesCombined,
+} from "lucide-react";
 import {
   Area,
   AreaChart,
@@ -26,14 +35,31 @@ type Report = {
     sessions: number;
     views: number;
     newUsers: number;
+    engagementRate: number;
+    averageSessionDuration: number;
+    events: number;
+    engagedSessions: number;
   };
   trend: Array<{ date: string; users: number; sessions: number }>;
   pages: Array<{ path: string; views: number }>;
   channels: Array<{ name: string; sessions: number }>;
+  countries: Array<{ name: string; users: number }>;
+  devices: Array<{ name: string; users: number }>;
+  events: Array<{ name: string; count: number }>;
 };
 
 const periods = [7, 28, 90] as const;
 const number = new Intl.NumberFormat("en-NG");
+const percentage = new Intl.NumberFormat("en-NG", {
+  style: "percent",
+  maximumFractionDigits: 1,
+});
+
+function duration(seconds: number) {
+  const rounded = Math.round(seconds);
+  const minutes = Math.floor(rounded / 60);
+  return `${minutes}m ${String(rounded % 60).padStart(2, "0")}s`;
+}
 
 function displayDate(value: string) {
   if (!/^\d{8}$/.test(value)) return value;
@@ -77,7 +103,8 @@ export function AdminGoogleAnalyticsPage() {
               Google Analytics
             </h1>
             <p className="mt-1 text-sm text-muted-foreground">
-              Website visitors and traffic from your GA4 property.
+              Public website visitors and traffic from your GA4 property. Admin
+              and staff pages are excluded from these reports.
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
@@ -157,7 +184,25 @@ export function AdminGoogleAnalyticsPage() {
                 { label: "Sessions", value: totals?.sessions, icon: Activity },
                 { label: "Page views", value: totals?.views, icon: Eye },
                 { label: "New users", value: totals?.newUsers, icon: UserPlus },
-              ].map(({ label, value, icon: Icon }) => (
+                {
+                  label: "Engaged sessions",
+                  value: totals?.engagedSessions,
+                  icon: MousePointerClick,
+                },
+                {
+                  label: "Engagement rate",
+                  value: totals?.engagementRate,
+                  icon: ChartNoAxesCombined,
+                  format: percentage.format,
+                },
+                {
+                  label: "Avg. session duration",
+                  value: totals?.averageSessionDuration,
+                  icon: Clock3,
+                  format: duration,
+                },
+                { label: "Events", value: totals?.events, icon: Activity },
+              ].map(({ label, value, icon: Icon, format }) => (
                 <Card key={label}>
                   <CardContent className="space-y-3 pt-6">
                     <div className="flex items-center justify-between text-sm text-muted-foreground">
@@ -168,7 +213,11 @@ export function AdminGoogleAnalyticsPage() {
                       <Skeleton className="h-9 w-20" />
                     ) : (
                       <p className="text-3xl font-semibold">
-                        {value == null ? "—" : number.format(value)}
+                        {value == null
+                          ? "—"
+                          : format
+                            ? format(value)
+                            : number.format(value)}
                       </p>
                     )}
                   </CardContent>
@@ -279,9 +328,54 @@ export function AdminGoogleAnalyticsPage() {
                 </CardContent>
               </Card>
             </div>
+            <div className="grid gap-4 lg:grid-cols-3">
+              <Card>
+                <CardHeader>
+                  <CardTitle className="text-lg">Visitors by country</CardTitle>
+                </CardHeader>
+                <CardContent>
+                  <ReportList
+                    items={query.data?.countries.map(({ name, users }) => ({
+                      label: name,
+                      value: users,
+                    }))}
+                    loading={query.isPending}
+                  />
+                </CardContent>
+              </Card>
+              <Card>
+                <CardHeader>
+                  <CardTitle className="text-lg">Visitors by device</CardTitle>
+                </CardHeader>
+                <CardContent>
+                  <ReportList
+                    items={query.data?.devices.map(({ name, users }) => ({
+                      label: name,
+                      value: users,
+                    }))}
+                    loading={query.isPending}
+                  />
+                </CardContent>
+              </Card>
+              <Card>
+                <CardHeader>
+                  <CardTitle className="text-lg">Top events</CardTitle>
+                </CardHeader>
+                <CardContent>
+                  <ReportList
+                    items={query.data?.events.map(({ name, count }) => ({
+                      label: name.replaceAll("_", " "),
+                      value: count,
+                    }))}
+                    loading={query.isPending}
+                  />
+                </CardContent>
+              </Card>
+            </div>
             <p className="text-xs text-muted-foreground">
-              GA4 figures can differ from PropertyArk account totals. Google
-              Analytics counts tracked website activity for the selected period.
+              These reports exclude admin and staff page paths, including older
+              visits. GA4 historical data remains in the main Google Analytics
+              property. GA4 figures can differ from PropertyArk account totals.
             </p>
           </>
         )}

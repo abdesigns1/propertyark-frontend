@@ -210,108 +210,115 @@ export async function GET(request: Request) {
     } else {
       accessToken = await getGoogleAccessToken(clientEmail, privateKey!);
     }
-    const reportResponse = await fetch(
-      `https://analyticsdata.googleapis.com/v1beta/properties/${propertyId}:batchRunReports`,
+    const requests = [
       {
-        method: "POST",
-        headers: {
-          Authorization: `Bearer ${accessToken}`,
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          requests: [
-            {
-              dateRanges,
-              dimensionFilter: publicPagesOnly,
-              metrics: [
-                "activeUsers",
-                "sessions",
-                "screenPageViews",
-                "newUsers",
-                "engagementRate",
-                "averageSessionDuration",
-                "eventCount",
-                "engagedSessions",
-              ].map((name) => ({ name })),
-            },
-            {
-              dateRanges,
-              dimensionFilter: publicPagesOnly,
-              dimensions: [{ name: "date" }],
-              metrics: [{ name: "activeUsers" }, { name: "sessions" }],
-              limit: days,
-              orderBys: [{ dimension: { dimensionName: "date" } }],
-            },
-            {
-              dateRanges,
-              dimensionFilter: publicPagesOnly,
-              dimensions: [{ name: "pagePath" }],
-              metrics: [{ name: "screenPageViews" }],
-              limit: 10,
-              orderBys: [
-                { metric: { metricName: "screenPageViews" }, desc: true },
-              ],
-            },
-            {
-              dateRanges,
-              dimensionFilter: publicPagesOnly,
-              dimensions: [{ name: "sessionDefaultChannelGroup" }],
-              metrics: [{ name: "sessions" }],
-              limit: 10,
-              orderBys: [{ metric: { metricName: "sessions" }, desc: true }],
-            },
-            {
-              dateRanges,
-              dimensionFilter: publicPagesOnly,
-              dimensions: [{ name: "country" }],
-              metrics: [{ name: "activeUsers" }],
-              limit: 10,
-              orderBys: [{ metric: { metricName: "activeUsers" }, desc: true }],
-            },
-            {
-              dateRanges,
-              dimensionFilter: publicPagesOnly,
-              dimensions: [{ name: "deviceCategory" }],
-              metrics: [{ name: "activeUsers" }],
-              limit: 10,
-              orderBys: [{ metric: { metricName: "activeUsers" }, desc: true }],
-            },
-            {
-              dateRanges,
-              dimensionFilter: publicPagesOnly,
-              dimensions: [{ name: "eventName" }],
-              metrics: [{ name: "eventCount" }],
-              limit: 10,
-              orderBys: [{ metric: { metricName: "eventCount" }, desc: true }],
-            },
-          ],
-        }),
-        cache: "no-store",
-        signal: AbortSignal.timeout(15000),
+        dateRanges,
+        dimensionFilter: publicPagesOnly,
+        metrics: [
+          "activeUsers",
+          "sessions",
+          "screenPageViews",
+          "newUsers",
+          "engagementRate",
+          "averageSessionDuration",
+          "eventCount",
+          "engagedSessions",
+        ].map((name) => ({ name })),
       },
+      {
+        dateRanges,
+        dimensionFilter: publicPagesOnly,
+        dimensions: [{ name: "date" }],
+        metrics: [{ name: "activeUsers" }, { name: "sessions" }],
+        limit: days,
+        orderBys: [{ dimension: { dimensionName: "date" } }],
+      },
+      {
+        dateRanges,
+        dimensionFilter: publicPagesOnly,
+        dimensions: [{ name: "pagePath" }],
+        metrics: [{ name: "screenPageViews" }],
+        limit: 10,
+        orderBys: [{ metric: { metricName: "screenPageViews" }, desc: true }],
+      },
+      {
+        dateRanges,
+        dimensionFilter: publicPagesOnly,
+        dimensions: [{ name: "sessionDefaultChannelGroup" }],
+        metrics: [{ name: "sessions" }],
+        limit: 10,
+        orderBys: [{ metric: { metricName: "sessions" }, desc: true }],
+      },
+      {
+        dateRanges,
+        dimensionFilter: publicPagesOnly,
+        dimensions: [{ name: "country" }],
+        metrics: [{ name: "activeUsers" }],
+        limit: 10,
+        orderBys: [{ metric: { metricName: "activeUsers" }, desc: true }],
+      },
+      {
+        dateRanges,
+        dimensionFilter: publicPagesOnly,
+        dimensions: [{ name: "deviceCategory" }],
+        metrics: [{ name: "activeUsers" }],
+        limit: 10,
+        orderBys: [{ metric: { metricName: "activeUsers" }, desc: true }],
+      },
+      {
+        dateRanges,
+        dimensionFilter: publicPagesOnly,
+        dimensions: [{ name: "eventName" }],
+        metrics: [{ name: "eventCount" }],
+        limit: 10,
+        orderBys: [{ metric: { metricName: "eventCount" }, desc: true }],
+      },
+    ];
+    // GA4 accepts no more than five RunReport requests per batch.
+    const batches = [requests.slice(0, 5), requests.slice(5)];
+    const responses = await Promise.all(
+      batches.map((batch) =>
+        fetch(
+          `https://analyticsdata.googleapis.com/v1beta/properties/${propertyId}:batchRunReports`,
+          {
+            method: "POST",
+            headers: {
+              Authorization: `Bearer ${accessToken}`,
+              "Content-Type": "application/json",
+            },
+            body: JSON.stringify({ requests: batch }),
+            cache: "no-store",
+            signal: AbortSignal.timeout(15000),
+          },
+        ),
+      ),
     );
-    if (!reportResponse.ok) {
+    const failedResponse = responses.find((response) => !response.ok);
+    if (failedResponse) {
       console.error(
         "Google Analytics report request failed",
-        reportResponse.status,
+        failedResponse.status,
       );
       return json(
-        {
-          error:
-            "Google Analytics could not load the report. Check property access and API setup.",
-        },
+        { error: "Google Analytics could not load the report." },
         502,
       );
     }
-    const data = (await reportResponse.json()) as { reports?: GaReport[] };
-    if (!data.reports || data.reports.length !== 7) {
+    const batchData = (await Promise.all(
+      responses.map((response) => response.json()),
+    )) as Array<{ reports?: GaReport[] }>;
+    if (
+      batchData[0].reports?.length !== batches[0].length ||
+      batchData[1].reports?.length !== batches[1].length
+    ) {
       return json(
         { error: "Google Analytics returned an incomplete report." },
         502,
       );
     }
+    const reports = batchData.flatMap((batch) => batch.reports ?? []);
     const [summary, trend, pages, channels, countries, devices, events] =
-      data.reports;
+      reports;
     const totals = summary.rows?.[0];
     return json({
       days,

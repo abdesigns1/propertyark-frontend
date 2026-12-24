@@ -8,7 +8,6 @@ import {
   ChartNoAxesCombined,
   Clock3,
   Eye,
-  Globe2,
   MousePointerClick,
   PanelsTopLeft,
   RefreshCw,
@@ -29,6 +28,7 @@ import {
   YAxis,
 } from "recharts";
 import { AdminWorkspace } from "@/features/admin/components/admin-workspace";
+import { CountryMapCard } from "@/features/admin/components/country-map-card";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -58,7 +58,7 @@ type Report = {
   trend: Array<{ date: string; users: number; sessions: number }>;
   pages: Array<{ path: string; views: number }>;
   channels: Array<{ name: string; sessions: number }>;
-  countries: Array<{ name: string; users: number }>;
+  countries: Array<{ name: string; code: string; users: number }>;
   devices: Array<{ name: string; users: number }>;
   events: Array<{ name: string; count: number }>;
 };
@@ -312,18 +312,8 @@ export function AdminGoogleAnalyticsPage() {
               </div>
             </section>
 
-            <section className="grid gap-5 lg:grid-cols-2">
-              <RankedCard
-                title="Visitors by country"
-                description="Where your audience is visiting from"
-                icon={Globe2}
-                items={report?.countries.map(({ name, users }) => ({
-                  label: name,
-                  value: users,
-                }))}
-                loading={loading}
-                unit="users"
-              />
+            <section className="grid items-start gap-5 lg:grid-cols-2">
+              <CountryMapCard items={report?.countries} loading={loading} />
               <DeviceCard items={report?.devices} loading={loading} />
             </section>
             <section className="grid gap-5 lg:grid-cols-2">

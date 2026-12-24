@@ -252,9 +252,9 @@ export async function GET(request: Request) {
       {
         dateRanges,
         dimensionFilter: publicPagesOnly,
-        dimensions: [{ name: "country" }],
+        dimensions: [{ name: "country" }, { name: "countryId" }],
         metrics: [{ name: "activeUsers" }],
-        limit: 10,
+        limit: 250,
         orderBys: [{ metric: { metricName: "activeUsers" }, desc: true }],
       },
       {
@@ -347,6 +347,7 @@ export async function GET(request: Request) {
       })),
       countries: (countries.rows ?? []).map((row) => ({
         name: dimension(row),
+        code: dimension(row, 1),
         users: metric(row),
       })),
       devices: (devices.rows ?? []).map((row) => ({

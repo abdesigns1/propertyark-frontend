@@ -131,10 +131,7 @@ function VerificationChecklist({ user }: { user: AdminUser }) {
         </CardTitle>
       </CardHeader>
       <CardContent className="flex flex-col gap-4">
-        <ChecklistItem
-          label="Identity ID (NIN)"
-          passed={user.ninVerificationStatus === "VERIFIED" || user.isVerified}
-        />
+        <ChecklistItem label="Email address" passed={user.isVerified} />
         <ChecklistItem label="Address Proof" passed={Boolean(user.location)} />
         <Button variant="link" className="mt-2" disabled>
           View Document Vault <ExternalLink data-icon="inline-end" />

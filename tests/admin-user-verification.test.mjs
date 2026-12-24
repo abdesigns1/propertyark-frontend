@@ -4,6 +4,7 @@ import {
   getVerificationLabel,
   getVendorKycLabel,
   matchesVerificationFilter,
+  matchesUserStatFilter,
 } from "../src/features/admin/lib/user-display.ts";
 
 test("rejected vendor KYC overrides general account verification", () => {
@@ -17,6 +18,26 @@ test("rejected vendor KYC overrides general account verification", () => {
       "KYC Rejected",
     );
   }
+});
+
+test("stat card lists use the same overlapping account counts as the cards", () => {
+  const verifiedSuspended = {
+    role: "USER",
+    isVerified: true,
+    isSuspended: true,
+  };
+  const pendingSuspended = {
+    role: "USER",
+    isVerified: false,
+    isSuspended: true,
+  };
+  const active = { role: "USER", isVerified: true, isSuspended: false };
+
+  assert.equal(matchesUserStatFilter(verifiedSuspended, "verified"), true);
+  assert.equal(matchesUserStatFilter(verifiedSuspended, "active"), false);
+  assert.equal(matchesUserStatFilter(pendingSuspended, "pending"), true);
+  assert.equal(matchesUserStatFilter(pendingSuspended, "suspended"), true);
+  assert.equal(matchesUserStatFilter(active, "active"), true);
 });
 
 test("vendor KYC labels normalize casing and whitespace", () => {
@@ -84,15 +105,19 @@ test("suspension takes display priority while vendor KYC remains available", () 
   );
 });
 
-test("suspended accounts have their own verification filter", () => {
+test("email verification and suspension filters stay independent", () => {
   const active = { role: "USER", isVerified: true, isSuspended: false };
   const pending = { role: "USER", isVerified: false, isSuspended: false };
   const suspended = { role: "USER", isVerified: true, isSuspended: true };
 
   assert.equal(matchesVerificationFilter(suspended, "suspended"), true);
   assert.equal(matchesVerificationFilter(active, "suspended"), false);
-  assert.equal(matchesVerificationFilter(suspended, "verified"), false);
+  assert.equal(matchesVerificationFilter(suspended, "verified"), true);
   assert.equal(matchesVerificationFilter(active, "verified"), true);
   assert.equal(matchesVerificationFilter(pending, "pending"), true);
+  assert.equal(
+    matchesVerificationFilter({ ...pending, isSuspended: true }, "pending"),
+    true,
+  );
   assert.equal(matchesVerificationFilter(suspended, "all"), true);
 });

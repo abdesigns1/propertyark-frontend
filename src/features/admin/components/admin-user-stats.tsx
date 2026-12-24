@@ -9,10 +9,13 @@ import { Badge } from "@/components/ui/badge";
 import { AdminStatCard } from "@/features/admin/components/admin-stat-card";
 import { Skeleton } from "@/components/ui/skeleton";
 import type { AdminUserStats } from "@/services/admin.service";
+import type { UserStatFilter } from "@/features/admin/lib/user-display";
 
 interface AdminUserStatsProps {
   stats?: Partial<AdminUserStats>;
   isLoading: boolean;
+  selected?: UserStatFilter;
+  onSelect: (filter: UserStatFilter) => void;
 }
 
 const statCards = [
@@ -25,15 +28,15 @@ const statCards = [
   },
   {
     key: "verified",
-    label: "Verified users",
-    description: "List of verified users",
+    label: "Email Verified",
+    description: "Accounts with verified email",
     icon: CircleCheckBig,
     iconClassName: "bg-primary/10 text-primary",
   },
   {
     key: "pending",
-    label: "Pending users",
-    description: "High priority",
+    label: "Email Not Verified",
+    description: "Email verification needed",
     icon: ClipboardClock,
     iconClassName: "bg-secondary/20 text-secondary",
   },
@@ -53,7 +56,12 @@ const statCards = [
   },
 ] as const;
 
-export function AdminUserStatsCards({ stats, isLoading }: AdminUserStatsProps) {
+export function AdminUserStatsCards({
+  stats,
+  isLoading,
+  selected,
+  onSelect,
+}: AdminUserStatsProps) {
   if (isLoading) {
     return (
       <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-5">
@@ -74,6 +82,11 @@ export function AdminUserStatsCards({ stats, isLoading }: AdminUserStatsProps) {
           <AdminStatCard
             key={card.key}
             label={card.label}
+            onClick={() => onSelect(card.key)}
+            pressed={selected === card.key}
+            className={
+              selected === card.key ? "ring-2 ring-primary" : undefined
+            }
             value={value}
             icon={Icon}
             tone={card.key === "pending" ? "warning" : "primary"}

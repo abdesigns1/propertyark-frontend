@@ -30,6 +30,8 @@ export function AdminStatCard({
   loading = false,
   action,
   href,
+  onClick,
+  pressed,
   className,
 }: {
   label: string;
@@ -40,6 +42,8 @@ export function AdminStatCard({
   loading?: boolean;
   action?: ReactNode;
   href?: ComponentProps<typeof Link>["href"];
+  onClick?: () => void;
+  pressed?: boolean;
   className?: string;
 }) {
   const displayValue =
@@ -49,7 +53,7 @@ export function AdminStatCard({
     <Card
       className={cn(
         "group/stat h-full min-h-44 transition-[transform,box-shadow,ring-color] duration-300 ease-out hover:-translate-y-1 hover:shadow-lg hover:ring-primary/20 motion-reduce:transform-none motion-reduce:transition-none",
-        href && "cursor-pointer",
+        (href || onClick) && "cursor-pointer",
         tone === "destructive" && "hover:ring-destructive/25",
         className,
       )}
@@ -80,6 +84,20 @@ export function AdminStatCard({
       </CardHeader>
     </Card>
   );
+
+  if (onClick) {
+    return (
+      <button
+        type="button"
+        onClick={onClick}
+        aria-label={`Show ${label}`}
+        aria-pressed={pressed}
+        className="block h-full w-full rounded-xl text-left outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+      >
+        {card}
+      </button>
+    );
+  }
 
   if (!href) return card;
 

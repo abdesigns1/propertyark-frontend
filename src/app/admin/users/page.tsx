@@ -13,6 +13,7 @@ export default async function UsersPage({
     page?: string | string[];
     kyc?: string | string[];
     search?: string | string[];
+    stat?: string | string[];
   }>;
 }) {
   const query = await searchParams;
@@ -23,6 +24,7 @@ export default async function UsersPage({
       initialPage={state.page}
       initialSearch={state.search}
       initialKyc={state.kyc}
+      initialStat={state.stat}
       initialRole={typeof query.role === "string" ? query.role : undefined}
       initialVerification={
         typeof query.verification === "string" ? query.verification : undefined

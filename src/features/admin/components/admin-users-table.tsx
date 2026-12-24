@@ -22,7 +22,7 @@ import {
   formatAdminDate,
   formatAdminLastActive,
   getUserInitials,
-  getVerificationLabel,
+  getVendorKycLabel,
   isUserSuspended,
 } from "@/features/admin/lib/user-display";
 import type { AdminUser } from "@/services/admin.service";
@@ -58,7 +58,8 @@ export function AdminUsersTable({
           <TableRow>
             <TableHead className="pl-6">User</TableHead>
             <TableHead>Role</TableHead>
-            <TableHead>Verification</TableHead>
+            <TableHead>Vendor KYC</TableHead>
+            <TableHead>Email verification</TableHead>
             <TableHead>Join date</TableHead>
             <TableHead
               title="Time of the user's last completed logout"
@@ -72,9 +73,9 @@ export function AdminUsersTable({
         </TableHeader>
         <TableBody>
           {users.map((user) => {
-            const verification = getVerificationLabel(user);
             const suspended = isUserSuspended(user);
             const isVendor = user.role.toUpperCase() === "VENDOR";
+            const kyc = isVendor ? getVendorKycLabel(user) : null;
             const actionLabel = isVendor ? "View Vendor" : "View User";
             return (
               <TableRow key={user.id} className="h-[76px]">
@@ -98,17 +99,31 @@ export function AdminUsersTable({
                   <AdminRoleBadge role={user.role} />
                 </TableCell>
                 <TableCell>
+                  {kyc ? (
+                    <span
+                      className={cn(
+                        "text-sm font-medium",
+                        kyc === "KYC Rejected"
+                          ? "text-destructive"
+                          : kyc === "Verified"
+                            ? "text-success"
+                            : "text-warning",
+                      )}
+                    >
+                      ● {kyc}
+                    </span>
+                  ) : (
+                    <span className="text-sm text-muted-foreground">—</span>
+                  )}
+                </TableCell>
+                <TableCell>
                   <span
                     className={cn(
                       "text-sm font-medium",
-                      suspended || verification === "KYC Rejected"
-                        ? "text-destructive"
-                        : verification === "Verified"
-                          ? "text-success"
-                          : "text-warning",
+                      user.isVerified ? "text-success" : "text-warning",
                     )}
                   >
-                    ● {verification}
+                    ● {user.isVerified ? "Verified" : "Not verified"}
                   </span>
                 </TableCell>
                 <TableCell className="text-muted-foreground">

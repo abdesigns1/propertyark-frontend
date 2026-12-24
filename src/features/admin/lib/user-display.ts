@@ -49,10 +49,27 @@ export function getVerificationLabel(user: AdminUser) {
 export function matchesVerificationFilter(user: AdminUser, filter: string) {
   if (filter === "all") return true;
   if (filter === "suspended") return isUserSuspended(user);
-  if (isUserSuspended(user)) return false;
   if (filter === "verified") return user.isVerified;
   if (filter === "pending") return !user.isVerified;
   return false;
+}
+
+export type UserStatFilter =
+  "all" | "total" | "verified" | "pending" | "suspended" | "active";
+
+export function matchesUserStatFilter(user: AdminUser, filter: UserStatFilter) {
+  switch (filter) {
+    case "verified":
+      return user.isVerified;
+    case "pending":
+      return !user.isVerified;
+    case "suspended":
+      return isUserSuspended(user);
+    case "active":
+      return user.isVerified && !isUserSuspended(user);
+    default:
+      return true;
+  }
 }
 
 export function getVendorKycLabel(user: AdminUser) {

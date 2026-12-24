@@ -1,11 +1,24 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { getUsersListQuery, getUsersListState } from "../src/features/admin/lib/users-navigation.ts";
+import {
+  getUsersListQuery,
+  getUsersListState,
+} from "../src/features/admin/lib/users-navigation.ts";
 
 test("profile navigation preserves page, filters and search", () => {
-  const state = { page: 3, role: "vendor", verification: "pending", kyc: "KYC Rejected", search: "A & B" };
+  const state = {
+    page: 3,
+    role: "vendor",
+    verification: "pending",
+    kyc: "KYC Rejected",
+    search: "A & B",
+    stat: "active",
+  };
   const query = getUsersListQuery(state);
-  assert.deepEqual(getUsersListState(Object.fromEntries(new URLSearchParams(query))), state);
+  assert.deepEqual(
+    getUsersListState(Object.fromEntries(new URLSearchParams(query))),
+    state,
+  );
 });
 
 test("direct profile visits return to the default users list", () => {

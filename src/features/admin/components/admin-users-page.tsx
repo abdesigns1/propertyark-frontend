@@ -5,7 +5,9 @@ import { useQuery } from "@tanstack/react-query";
 import {
   getVendorKycLabel,
   matchesVerificationFilter,
+  matchesUserStatFilter,
 } from "@/features/admin/lib/user-display";
+import type { UserStatFilter } from "@/features/admin/lib/user-display";
 import { ChevronDown, Download, Search } from "lucide-react";
 import { toast } from "sonner";
 import { AdminCreateStaffDialog } from "@/features/admin/components/admin-create-staff-dialog";
@@ -51,9 +53,9 @@ const userFilters = [
 ] as const;
 
 const verificationFilters = [
-  { value: "all", label: "All verification" },
-  { value: "verified", label: "Verified users" },
-  { value: "pending", label: "Pending users" },
+  { value: "all", label: "All email/account statuses" },
+  { value: "verified", label: "Email verified" },
+  { value: "pending", label: "Email not verified" },
   { value: "suspended", label: "Suspended accounts" },
 ] as const;
 
@@ -65,6 +67,13 @@ const userExportOptions = [
 ] as const;
 
 type UserExportScope = (typeof userExportOptions)[number]["value"];
+const statLabels: Record<Exclude<UserStatFilter, "all">, string> = {
+  total: "Total Users",
+  verified: "Email Verified",
+  pending: "Email Not Verified",
+  suspended: "Suspended Users",
+  active: "Active users",
+};
 
 export function AdminUsersPage({
   initialRole = "all",
@@ -72,12 +81,14 @@ export function AdminUsersPage({
   initialPage = 1,
   initialSearch = "",
   initialKyc = "all",
+  initialStat = "all",
 }: {
   initialRole?: string;
   initialVerification?: string;
   initialPage?: number;
   initialSearch?: string;
   initialKyc?: string;
+  initialStat?: string;
 }) {
   const isAdmin = useAuthStore((state) => state.role === "admin");
   const [page, setPage] = useState(initialPage);
@@ -93,12 +104,16 @@ export function AdminUsersPage({
   );
   const [search, setSearch] = useState(initialSearch);
   const [kycFilter, setKycFilter] = useState(initialKyc);
+  const [statFilter, setStatFilter] = useState<UserStatFilter>(
+    initialStat in statLabels ? (initialStat as UserStatFilter) : "all",
+  );
   const [isExporting, setIsExporting] = useState(false);
   const isFiltering =
     Boolean(search.trim()) ||
     filter !== "all" ||
     verificationFilter !== "all" ||
-    kycFilter !== "all";
+    kycFilter !== "all" ||
+    statFilter !== "all";
   const usersQuery = useAdminUsers(isFiltering ? 1 : page, 10, !isFiltering);
   const filteredUsersQuery = useQuery({
     queryKey: ["admin", "users", "filter-source"],
@@ -115,11 +130,14 @@ export function AdminUsersPage({
     : usersQuery.isError;
   const users = useMemo(() => {
     const normalizedSearch = search.trim().toLowerCase();
-    return (
-      isFiltering
-        ? (filteredUsersQuery.data?.users ?? [])
-        : (usersQuery.data?.users ?? [])
-    ).filter((user) => {
+    const sourceUsers = isFiltering
+      ? (filteredUsersQuery.data?.users ?? [])
+      : (usersQuery.data?.users ?? []);
+    const listedUsers =
+      statFilter === "all"
+        ? sourceUsers
+        : [...new Map(sourceUsers.map((user) => [user.id, user])).values()];
+    return listedUsers.filter((user) => {
       const matchesRole =
         filter === "all" || user.role.toLowerCase() === filter;
       const matchesVerification = matchesVerificationFilter(
@@ -135,7 +153,13 @@ export function AdminUsersPage({
         kycFilter === "all" ||
         (user.role.trim().toUpperCase() === "VENDOR" &&
           getVendorKycLabel(user) === kycFilter);
-      return matchesRole && matchesVerification && matchesSearch && matchesKyc;
+      return (
+        matchesRole &&
+        matchesVerification &&
+        matchesSearch &&
+        matchesKyc &&
+        matchesUserStatFilter(user, statFilter)
+      );
     });
   }, [
     filter,
@@ -145,6 +169,7 @@ export function AdminUsersPage({
     kycFilter,
     isFiltering,
     filteredUsersQuery.data?.users,
+    statFilter,
   ]);
 
   async function exportCsv(scope: UserExportScope) {
@@ -245,6 +270,18 @@ export function AdminUsersPage({
           <AdminUserStatsCards
             stats={statsQuery.data}
             isLoading={statsQuery.isLoading}
+            selected={statFilter}
+            onSelect={(selected) => {
+              setStatFilter(selected);
+              setFilter("all");
+              setVerificationFilter("all");
+              setKycFilter("all");
+              setSearch("");
+              setPage(1);
+              document
+                .getElementById("users-list")
+                ?.scrollIntoView({ behavior: "smooth", block: "start" });
+            }}
           />
         </section>
 
@@ -253,6 +290,7 @@ export function AdminUsersPage({
             value={filter}
             onValueChange={(value) => {
               setFilter(value);
+              setStatFilter("all");
               if (value !== "all" && value !== "vendor") setKycFilter("all");
               setPage(1);
             }}
@@ -280,14 +318,15 @@ export function AdminUsersPage({
               value={verificationFilter}
               onValueChange={(value) => {
                 setVerificationFilter(value);
+                setStatFilter("all");
                 setPage(1);
               }}
             >
               <SelectTrigger
                 className="w-full"
-                aria-label="Filter users by verification status"
+                aria-label="Filter users by email verification or suspension"
               >
-                <SelectValue placeholder="All verification" />
+                <SelectValue placeholder="All email/account statuses" />
               </SelectTrigger>
               <SelectContent>
                 <SelectGroup>
@@ -303,6 +342,7 @@ export function AdminUsersPage({
               value={kycFilter}
               onValueChange={(value) => {
                 setKycFilter(value);
+                setStatFilter("all");
                 if (value !== "all") setFilter("vendor");
                 setPage(1);
               }}
@@ -328,6 +368,7 @@ export function AdminUsersPage({
                 value={search}
                 onChange={(event) => {
                   setSearch(event.target.value);
+                  setStatFilter("all");
                   setPage(1);
                 }}
                 placeholder="Search by user ID, name, email or phone..."
@@ -342,6 +383,7 @@ export function AdminUsersPage({
                 setVerificationFilter("all");
                 setKycFilter("all");
                 setSearch("");
+                setStatFilter("all");
                 setPage(1);
               }}
             >
@@ -350,7 +392,12 @@ export function AdminUsersPage({
           </div>
         </section>
 
-        <section className="mt-6">
+        <section id="users-list" className="mt-6 scroll-mt-24">
+          {statFilter !== "all" && (
+            <p className="mb-4 text-sm font-medium text-muted-foreground">
+              Showing {statLabels[statFilter]}
+            </p>
+          )}
           {(isFiltering
             ? filteredUsersQuery.data?.suspensionAvailable
             : usersQuery.data?.suspensionAvailable) === false && (
@@ -389,6 +436,7 @@ export function AdminUsersPage({
                 verification: verificationFilter,
                 kyc: kycFilter,
                 search,
+                stat: statFilter,
               })}
               users={
                 isFiltering ? users.slice((page - 1) * 10, page * 10) : users

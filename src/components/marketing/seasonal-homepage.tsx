@@ -1,8 +1,9 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Image from "next/image";
 import Link from "next/link";
-import { ArrowRight, House, Sparkles, X } from "lucide-react";
+import { ArrowRight, Sparkles, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -33,11 +34,29 @@ function useSeasonalHomePhase() {
 
 export function SeasonalHeroGreeting() {
   const phase = useSeasonalHomePhase();
+  const [open, setOpen] = useState(false);
+
+  useEffect(() => {
+    if (!phase) return;
+
+    const storageKey = "propertyark:seasonal-greeting:2026-2027";
+    const frame = window.requestAnimationFrame(() => {
+      try {
+        if (window.sessionStorage.getItem(storageKey)) return;
+        window.sessionStorage.setItem(storageKey, "shown");
+      } catch {
+        // The greeting should still appear when storage is unavailable.
+      }
+      setOpen(true);
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [phase]);
+
   if (!phase) return null;
 
   return (
     <div className="mb-5 flex justify-center lg:justify-start">
-      <Dialog>
+      <Dialog open={open} onOpenChange={setOpen}>
         <DialogTrigger asChild>
           <button
             type="button"
@@ -102,11 +121,13 @@ export function SeasonalHeroGreeting() {
                 </span>
               ))}
             </div>
-            <div className="relative mx-auto mb-5 flex size-20 items-center justify-center rounded-full border border-secondary/55 bg-white/10 shadow-[0_0_30px_rgba(255,122,51,0.22)] sm:size-24">
-              <House className="size-9 text-white sm:size-11" aria-hidden />
-              <Sparkles
-                className="holiday-sparkle absolute ml-14 -mt-12 size-6 text-secondary"
-                aria-hidden
+            <div className="relative mx-auto mb-5 flex size-20 items-center justify-center rounded-full border border-secondary/55 bg-white shadow-[0_0_30px_rgba(255,122,51,0.22)] sm:size-24">
+              <Image
+                src="/PropertyArk%20Logo%20Icon%201.png"
+                alt="PropertyArk logo"
+                width={64}
+                height={40}
+                className="h-auto w-14 object-contain sm:w-16"
               />
             </div>
             <DialogHeader className="items-center gap-3 text-center">

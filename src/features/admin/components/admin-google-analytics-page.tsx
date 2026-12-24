@@ -2,28 +2,43 @@
 
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
+import { useReducedMotion } from "framer-motion";
 import {
   Activity,
+  ChartNoAxesCombined,
+  Clock3,
   Eye,
+  Globe2,
+  MousePointerClick,
+  PanelsTopLeft,
   RefreshCw,
+  Smartphone,
   Users,
   UserPlus,
-  Clock3,
-  MousePointerClick,
-  ChartNoAxesCombined,
+  Zap,
 } from "lucide-react";
 import {
   Area,
   AreaChart,
   CartesianGrid,
-  ResponsiveContainer,
+  Cell,
+  Pie,
+  PieChart,
   Tooltip,
   XAxis,
   YAxis,
 } from "recharts";
 import { AdminWorkspace } from "@/features/admin/components/admin-workspace";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
+import { ChartContainer } from "@/components/ui/chart";
+import { Progress } from "@/components/ui/progress";
 import { Skeleton } from "@/components/ui/skeleton";
 import { api } from "@/services/axios";
 import { useAuthStore } from "@/store/auth.store";
@@ -50,20 +65,44 @@ type Report = {
 
 const periods = [7, 28, 90] as const;
 const number = new Intl.NumberFormat("en-NG");
-const percentage = new Intl.NumberFormat("en-NG", {
+const compact = new Intl.NumberFormat("en-NG", {
+  notation: "compact",
+  maximumFractionDigits: 1,
+});
+const percent = new Intl.NumberFormat("en-NG", {
   style: "percent",
   maximumFractionDigits: 1,
 });
+const colors = [
+  "var(--chart-1)",
+  "var(--chart-2)",
+  "var(--chart-3)",
+  "var(--chart-4)",
+  "var(--chart-5)",
+  "var(--chart-6)",
+];
+const chartConfig = {
+  users: { label: "Active users", color: "var(--chart-1)" },
+  sessions: { label: "Sessions", color: "var(--chart-2)" },
+};
+const pieConfig = { value: { label: "Sessions", color: "var(--chart-1)" } };
+const tooltipStyle = {
+  borderRadius: 12,
+  border: "1px solid var(--border)",
+  backgroundColor: "var(--popover)",
+  color: "var(--popover-foreground)",
+  boxShadow: "0 12px 30px rgba(0, 0, 0, 0.10)",
+};
 
 function duration(seconds: number) {
   const rounded = Math.round(seconds);
-  const minutes = Math.floor(rounded / 60);
-  return `${minutes}m ${String(rounded % 60).padStart(2, "0")}s`;
+  return `${Math.floor(rounded / 60)}m ${String(rounded % 60).padStart(2, "0")}s`;
 }
 
 function displayDate(value: string) {
-  if (!/^\d{8}$/.test(value)) return value;
-  return `${value.slice(4, 6)}/${value.slice(6, 8)}`;
+  return /^\d{8}$/.test(value)
+    ? `${value.slice(4, 6)}/${value.slice(6, 8)}`
+    : value;
 }
 
 export function AdminGoogleAnalyticsPage() {
@@ -92,24 +131,30 @@ export function AdminGoogleAnalyticsPage() {
   const setupRequired =
     error?.response?.status === 503 &&
     errorMessage === "Google Analytics reporting is not configured yet.";
-  const totals = query.data?.totals;
+  const report = query.data;
+  const totals = report?.totals;
+  const loading = query.isPending;
 
   return (
     <AdminWorkspace>
-      <main className="mx-auto max-w-7xl space-y-6 px-4 py-8 sm:px-6 lg:px-8">
-        <div className="flex flex-wrap items-start justify-between gap-4">
+      <main className="mx-auto flex w-full max-w-[1600px] flex-col gap-6 px-4 py-6 sm:px-6 sm:py-8 lg:px-8">
+        <header className="flex flex-col gap-5 lg:flex-row lg:items-end lg:justify-between">
           <div>
-            <h1 className="text-3xl font-semibold tracking-tight">
+            <p className="mb-2 flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.16em] text-primary">
+              <ChartNoAxesCombined className="size-4" aria-hidden="true" />
+              Audience intelligence
+            </p>
+            <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">
               Google Analytics
             </h1>
-            <p className="mt-1 text-sm text-muted-foreground">
-              Public website visitors and traffic from your GA4 property. Admin
-              and staff pages are excluded from these reports.
+            <p className="mt-2 max-w-2xl text-sm leading-relaxed text-muted-foreground">
+              Explore public website activity from your GA4 property. Admin and
+              staff pages are excluded from these reports.
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
             <div
-              className="flex rounded-lg border p-1"
+              className="flex rounded-xl border bg-card p-1 shadow-sm"
               aria-label="Report period"
             >
               {periods.map((period) => (
@@ -134,12 +179,12 @@ export function AdminGoogleAnalyticsPage() {
               <RefreshCw className={query.isFetching ? "animate-spin" : ""} />
             </Button>
           </div>
-        </div>
+        </header>
 
         {query.isError ? (
           <div
             role="alert"
-            className="rounded-lg border border-destructive/30 bg-destructive/5 p-5"
+            className="rounded-xl border border-destructive/30 bg-destructive/5 p-5"
           >
             <p className="font-medium">
               {setupRequired
@@ -148,7 +193,7 @@ export function AdminGoogleAnalyticsPage() {
             </p>
             <p className="mt-1 text-sm text-muted-foreground">{errorMessage}</p>
             {setupRequired && (
-              <div className="mt-4 space-y-2 text-sm text-muted-foreground">
+              <div className="mt-4 flex flex-col gap-2 text-sm text-muted-foreground">
                 <p>
                   The website tracking ID is already configured. Reading reports
                   also requires a numeric GA4 property ID and a Google service
@@ -165,7 +210,7 @@ export function AdminGoogleAnalyticsPage() {
               </div>
             )}
             <Button
-              className="mt-3"
+              className="mt-4"
               variant="outline"
               onClick={() => void query.refetch()}
             >
@@ -174,205 +219,138 @@ export function AdminGoogleAnalyticsPage() {
           </div>
         ) : (
           <>
-            <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-              {[
-                {
-                  label: "Active users",
-                  value: totals?.activeUsers,
-                  icon: Users,
-                },
-                { label: "Sessions", value: totals?.sessions, icon: Activity },
-                { label: "Page views", value: totals?.views, icon: Eye },
-                { label: "New users", value: totals?.newUsers, icon: UserPlus },
-                {
-                  label: "Engaged sessions",
-                  value: totals?.engagedSessions,
-                  icon: MousePointerClick,
-                },
-                {
-                  label: "Engagement rate",
-                  value: totals?.engagementRate,
-                  icon: ChartNoAxesCombined,
-                  format: percentage.format,
-                },
-                {
-                  label: "Avg. session duration",
-                  value: totals?.averageSessionDuration,
-                  icon: Clock3,
-                  format: duration,
-                },
-                { label: "Events", value: totals?.events, icon: Activity },
-              ].map(({ label, value, icon: Icon, format }) => (
-                <Card key={label}>
-                  <CardContent className="space-y-3 pt-6">
-                    <div className="flex items-center justify-between text-sm text-muted-foreground">
-                      <span>{label}</span>
-                      <Icon className="size-5 text-primary" />
-                    </div>
-                    {query.isPending ? (
-                      <Skeleton className="h-9 w-20" />
-                    ) : (
-                      <p className="text-3xl font-semibold">
-                        {value == null
-                          ? "—"
-                          : format
-                            ? format(value)
-                            : number.format(value)}
-                      </p>
-                    )}
-                  </CardContent>
-                </Card>
-              ))}
-            </div>
+            <section
+              aria-label="Traffic overview"
+              className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4"
+            >
+              <MetricCard
+                label="Active users"
+                value={totals?.activeUsers}
+                detail="Visitors who engaged with the site"
+                icon={Users}
+                loading={loading}
+              />
+              <MetricCard
+                label="Sessions"
+                value={totals?.sessions}
+                detail="Visits started during this period"
+                icon={Activity}
+                loading={loading}
+              />
+              <MetricCard
+                label="Page views"
+                value={totals?.views}
+                detail="Pages viewed across public routes"
+                icon={Eye}
+                loading={loading}
+              />
+              <MetricCard
+                label="New users"
+                value={totals?.newUsers}
+                detail="First-time visitors in this period"
+                icon={UserPlus}
+                loading={loading}
+              />
+            </section>
 
-            <Card>
-              <CardHeader>
-                <CardTitle className="text-lg">Visitors over time</CardTitle>
-              </CardHeader>
-              <CardContent>
-                {query.isPending ? (
-                  <Skeleton className="h-72 w-full" />
-                ) : query.data?.trend.length ? (
-                  <div
-                    className="h-72 w-full"
-                    role="img"
-                    aria-label="Daily active users trend"
-                  >
-                    <ResponsiveContainer width="100%" height="100%">
-                      <AreaChart
-                        data={query.data.trend.map((item) => ({
-                          ...item,
-                          label: displayDate(item.date),
-                        }))}
-                      >
-                        <defs>
-                          <linearGradient
-                            id="ga-users"
-                            x1="0"
-                            y1="0"
-                            x2="0"
-                            y2="1"
-                          >
-                            <stop
-                              offset="0%"
-                              stopColor="var(--primary)"
-                              stopOpacity={0.25}
-                            />
-                            <stop
-                              offset="100%"
-                              stopColor="var(--primary)"
-                              stopOpacity={0}
-                            />
-                          </linearGradient>
-                        </defs>
-                        <CartesianGrid vertical={false} strokeDasharray="3 3" />
-                        <XAxis
-                          dataKey="label"
-                          tickLine={false}
-                          axisLine={false}
-                          minTickGap={20}
-                        />
-                        <YAxis
-                          allowDecimals={false}
-                          tickLine={false}
-                          axisLine={false}
-                          width={35}
-                        />
-                        <Tooltip />
-                        <Area
-                          type="monotone"
-                          dataKey="users"
-                          name="Active users"
-                          stroke="var(--primary)"
-                          fill="url(#ga-users)"
-                          strokeWidth={2}
-                        />
-                      </AreaChart>
-                    </ResponsiveContainer>
-                  </div>
-                ) : (
-                  <p className="py-16 text-center text-sm text-muted-foreground">
-                    No visitor activity in this period.
-                  </p>
-                )}
-              </CardContent>
-            </Card>
+            <section className="grid gap-5 xl:grid-cols-[minmax(0,1.8fr)_minmax(300px,1fr)]">
+              <VisitorsChart
+                data={report?.trend}
+                loading={loading}
+                days={days}
+              />
+              <TrafficChannels items={report?.channels} loading={loading} />
+            </section>
 
-            <div className="grid gap-4 lg:grid-cols-2">
-              <Card>
-                <CardHeader>
-                  <CardTitle className="text-lg">Top pages</CardTitle>
-                </CardHeader>
-                <CardContent>
-                  <ReportList
-                    items={query.data?.pages.map(({ path, views }) => ({
-                      label: path,
-                      value: views,
-                    }))}
-                    loading={query.isPending}
-                  />
-                </CardContent>
-              </Card>
-              <Card>
-                <CardHeader>
-                  <CardTitle className="text-lg">Traffic channels</CardTitle>
-                </CardHeader>
-                <CardContent>
-                  <ReportList
-                    items={query.data?.channels.map(({ name, sessions }) => ({
-                      label: name,
-                      value: sessions,
-                    }))}
-                    loading={query.isPending}
-                  />
-                </CardContent>
-              </Card>
-            </div>
-            <div className="grid gap-4 lg:grid-cols-3">
-              <Card>
-                <CardHeader>
-                  <CardTitle className="text-lg">Visitors by country</CardTitle>
-                </CardHeader>
-                <CardContent>
-                  <ReportList
-                    items={query.data?.countries.map(({ name, users }) => ({
-                      label: name,
-                      value: users,
-                    }))}
-                    loading={query.isPending}
-                  />
-                </CardContent>
-              </Card>
-              <Card>
-                <CardHeader>
-                  <CardTitle className="text-lg">Visitors by device</CardTitle>
-                </CardHeader>
-                <CardContent>
-                  <ReportList
-                    items={query.data?.devices.map(({ name, users }) => ({
-                      label: name,
-                      value: users,
-                    }))}
-                    loading={query.isPending}
-                  />
-                </CardContent>
-              </Card>
-              <Card>
-                <CardHeader>
-                  <CardTitle className="text-lg">Top events</CardTitle>
-                </CardHeader>
-                <CardContent>
-                  <ReportList
-                    items={query.data?.events.map(({ name, count }) => ({
-                      label: name.replaceAll("_", " "),
-                      value: count,
-                    }))}
-                    loading={query.isPending}
-                  />
-                </CardContent>
-              </Card>
-            </div>
-            <p className="text-xs text-muted-foreground">
+            <section aria-labelledby="engagement-heading">
+              <div className="mb-4">
+                <h2
+                  id="engagement-heading"
+                  className="text-xl font-semibold tracking-tight"
+                >
+                  Engagement overview
+                </h2>
+                <p className="mt-1 text-sm text-muted-foreground">
+                  How visitors interact with public pages.
+                </p>
+              </div>
+              <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+                <MetricCard
+                  label="Engaged sessions"
+                  value={totals?.engagedSessions}
+                  detail="Sessions GA4 counted as engaged"
+                  icon={MousePointerClick}
+                  loading={loading}
+                  compact
+                />
+                <MetricCard
+                  label="Engagement rate"
+                  value={totals?.engagementRate}
+                  detail="Share of sessions that engaged"
+                  icon={ChartNoAxesCombined}
+                  loading={loading}
+                  format={percent.format}
+                  compact
+                />
+                <MetricCard
+                  label="Avg. session duration"
+                  value={totals?.averageSessionDuration}
+                  detail="Average time per visit"
+                  icon={Clock3}
+                  loading={loading}
+                  format={duration}
+                  compact
+                />
+                <MetricCard
+                  label="Events"
+                  value={totals?.events}
+                  detail="Tracked interactions on public pages"
+                  icon={Zap}
+                  loading={loading}
+                  compact
+                />
+              </div>
+            </section>
+
+            <section className="grid gap-5 lg:grid-cols-2">
+              <RankedCard
+                title="Visitors by country"
+                description="Where your audience is visiting from"
+                icon={Globe2}
+                items={report?.countries.map(({ name, users }) => ({
+                  label: name,
+                  value: users,
+                }))}
+                loading={loading}
+                unit="users"
+              />
+              <DeviceCard items={report?.devices} loading={loading} />
+            </section>
+            <section className="grid gap-5 lg:grid-cols-2">
+              <RankedCard
+                title="Top pages"
+                description="Public pages with the most views"
+                icon={PanelsTopLeft}
+                items={report?.pages.map(({ path, views }) => ({
+                  label: path,
+                  value: views,
+                }))}
+                loading={loading}
+                unit="views"
+              />
+              <RankedCard
+                title="Top events"
+                description="Interactions recorded by GA4"
+                icon={Zap}
+                items={report?.events.map(({ name, count }) => ({
+                  label: name.replaceAll("_", " "),
+                  value: count,
+                }))}
+                loading={loading}
+                unit="events"
+              />
+            </section>
+            <p className="pb-2 text-xs leading-relaxed text-muted-foreground">
               These reports exclude admin and staff page paths, including older
               visits. GA4 historical data remains in the main Google Analytics
               property. GA4 figures can differ from PropertyArk account totals.
@@ -384,42 +362,446 @@ export function AdminGoogleAnalyticsPage() {
   );
 }
 
-function ReportList({
+function MetricCard({
+  label,
+  value,
+  detail,
+  icon: Icon,
+  loading,
+  format = number.format,
+  compact = false,
+}: {
+  label: string;
+  value?: number;
+  detail: string;
+  icon: typeof Users;
+  loading: boolean;
+  format?: (value: number) => string;
+  compact?: boolean;
+}) {
+  return (
+    <Card className="relative gap-0 border border-border/60 py-0 shadow-sm transition-[box-shadow,transform] duration-200 hover:-translate-y-0.5 hover:shadow-md motion-reduce:transform-none">
+      <div
+        className="absolute inset-x-0 top-0 h-1 bg-primary/85"
+        aria-hidden="true"
+      />
+      <CardContent className={compact ? "p-5" : "p-6"}>
+        <div className="flex items-start justify-between gap-3">
+          <p className="text-sm font-medium text-muted-foreground">{label}</p>
+          <span className="rounded-xl bg-primary/10 p-2.5 text-primary">
+            <Icon className="size-5" aria-hidden="true" />
+          </span>
+        </div>
+        {loading ? (
+          <Skeleton className="mt-3 h-10 w-28" />
+        ) : (
+          <p className="mt-3 text-3xl font-semibold tracking-tight sm:text-4xl">
+            {value == null ? "—" : format(value)}
+          </p>
+        )}
+        <p className="mt-2 text-xs leading-relaxed text-muted-foreground">
+          {detail}
+        </p>
+      </CardContent>
+    </Card>
+  );
+}
+
+function VisitorsChart({
+  data,
+  loading,
+  days,
+}: {
+  data?: Report["trend"];
+  loading: boolean;
+  days: number;
+}) {
+  const reduceMotion = useReducedMotion();
+  const points = data?.map((item) => ({
+    ...item,
+    label: displayDate(item.date),
+  }));
+  return (
+    <Card className="gap-0 border border-border/60 py-0 shadow-sm">
+      <CardHeader className="flex flex-wrap items-start justify-between gap-3 border-b px-5 py-5 sm:px-6">
+        <div>
+          <CardTitle className="text-lg font-semibold">
+            Visitors over time
+          </CardTitle>
+          <CardDescription className="mt-1">
+            Daily activity across the last {days} days
+          </CardDescription>
+        </div>
+        <div className="flex items-center gap-4 text-xs text-muted-foreground">
+          <LegendDot color="bg-primary" label="Active users" />
+          <LegendDot color="bg-secondary" label="Sessions" />
+        </div>
+      </CardHeader>
+      <CardContent className="px-3 pt-6 pb-5 sm:px-6">
+        {loading ? (
+          <Skeleton className="h-[340px] w-full" />
+        ) : points?.length ? (
+          <ChartContainer
+            config={chartConfig}
+            className="aspect-auto h-[300px] w-full sm:h-[340px]"
+            role="img"
+            aria-label="Daily active users and sessions trend"
+          >
+            <AreaChart
+              data={points}
+              accessibilityLayer
+              margin={{ left: -14, right: 8, top: 8 }}
+            >
+              <defs>
+                <linearGradient id="ga-users-fill" x1="0" y1="0" x2="0" y2="1">
+                  <stop
+                    offset="0%"
+                    stopColor="var(--chart-1)"
+                    stopOpacity={0.25}
+                  />
+                  <stop
+                    offset="100%"
+                    stopColor="var(--chart-1)"
+                    stopOpacity={0}
+                  />
+                </linearGradient>
+                <linearGradient
+                  id="ga-sessions-fill"
+                  x1="0"
+                  y1="0"
+                  x2="0"
+                  y2="1"
+                >
+                  <stop
+                    offset="0%"
+                    stopColor="var(--chart-2)"
+                    stopOpacity={0.15}
+                  />
+                  <stop
+                    offset="100%"
+                    stopColor="var(--chart-2)"
+                    stopOpacity={0}
+                  />
+                </linearGradient>
+              </defs>
+              <CartesianGrid
+                vertical={false}
+                strokeDasharray="4 4"
+                stroke="var(--border)"
+              />
+              <XAxis
+                dataKey="label"
+                tickLine={false}
+                axisLine={false}
+                minTickGap={24}
+                tickMargin={12}
+              />
+              <YAxis
+                allowDecimals={false}
+                tickLine={false}
+                axisLine={false}
+                tickFormatter={(value: number) => compact.format(value)}
+              />
+              <Tooltip
+                contentStyle={tooltipStyle}
+                cursor={{ stroke: "var(--border)", strokeDasharray: "4 4" }}
+                formatter={(value, name) => [
+                  number.format(Number(value)),
+                  name === "users" ? "Active users" : "Sessions",
+                ]}
+              />
+              <Area
+                type="monotone"
+                dataKey="sessions"
+                stroke="var(--chart-2)"
+                strokeWidth={2}
+                fill="url(#ga-sessions-fill)"
+                isAnimationActive={!reduceMotion}
+                animationDuration={700}
+              />
+              <Area
+                type="monotone"
+                dataKey="users"
+                stroke="var(--chart-1)"
+                strokeWidth={2.5}
+                fill="url(#ga-users-fill)"
+                isAnimationActive={!reduceMotion}
+                animationDuration={700}
+              />
+            </AreaChart>
+          </ChartContainer>
+        ) : (
+          <EmptyChart>No visitor activity in this period.</EmptyChart>
+        )}
+      </CardContent>
+    </Card>
+  );
+}
+
+function TrafficChannels({
   items,
   loading,
 }: {
-  items?: Array<{ label: string; value: number }>;
+  items?: Report["channels"];
   loading: boolean;
 }) {
-  if (loading)
-    return (
-      <div className="space-y-3">
-        <Skeleton className="h-8 w-full" />
-        <Skeleton className="h-8 w-full" />
-        <Skeleton className="h-8 w-full" />
-      </div>
-    );
-  if (!items?.length)
-    return (
-      <p className="py-8 text-center text-sm text-muted-foreground">
-        No data in this period.
-      </p>
-    );
+  const reduceMotion = useReducedMotion();
+  const total = items?.reduce((sum, item) => sum + item.sessions, 0) ?? 0;
+  const slices =
+    items
+      ?.slice(0, 5)
+      .map((item) => ({ name: item.name, value: item.sessions })) ?? [];
+  const remaining =
+    items?.slice(5).reduce((sum, item) => sum + item.sessions, 0) ?? 0;
+  if (remaining > 0) slices.push({ name: "Other", value: remaining });
   return (
-    <ol className="divide-y">
-      {items.map((item, index) => (
-        <li
-          key={`${item.label}-${index}`}
-          className="flex items-center justify-between gap-3 py-3 text-sm"
-        >
-          <span className="min-w-0 truncate" title={item.label}>
-            {item.label}
-          </span>
-          <span className="shrink-0 font-semibold">
-            {number.format(item.value)}
-          </span>
-        </li>
-      ))}
-    </ol>
+    <Card className="gap-0 border border-border/60 py-0 shadow-sm">
+      <CardHeader className="border-b px-5 py-5 sm:px-6">
+        <CardTitle className="text-lg font-semibold">
+          Traffic channels
+        </CardTitle>
+        <CardDescription>How visitors arrive on PropertyArk</CardDescription>
+      </CardHeader>
+      <CardContent className="px-5 pt-4 pb-5 sm:px-6">
+        {loading ? (
+          <Skeleton className="mx-auto h-48 w-48 rounded-full" />
+        ) : total ? (
+          <div className="relative mx-auto h-48 w-48">
+            <ChartContainer
+              config={pieConfig}
+              className="aspect-auto size-full"
+              role="img"
+              aria-label="Sessions by traffic channel"
+            >
+              <PieChart>
+                <Pie
+                  data={slices}
+                  dataKey="value"
+                  nameKey="name"
+                  innerRadius={58}
+                  outerRadius={82}
+                  paddingAngle={3}
+                  strokeWidth={0}
+                  isAnimationActive={!reduceMotion}
+                  animationDuration={700}
+                >
+                  {slices.map((slice, index) => (
+                    <Cell
+                      key={slice.name}
+                      fill={colors[index % colors.length]}
+                    />
+                  ))}
+                </Pie>
+                <Tooltip
+                  contentStyle={tooltipStyle}
+                  formatter={(value) => number.format(Number(value))}
+                />
+              </PieChart>
+            </ChartContainer>
+            <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
+              <span className="text-2xl font-semibold">
+                {compact.format(total)}
+              </span>
+              <span className="text-xs text-muted-foreground">sessions</span>
+            </div>
+          </div>
+        ) : (
+          <EmptyChart>No channel data in this period.</EmptyChart>
+        )}
+        {!!total && (
+          <ul className="mt-3 flex flex-col gap-3">
+            {slices.map((item, index) => (
+              <li
+                key={item.name}
+                className="flex items-center justify-between gap-3 text-sm"
+              >
+                <span className="flex min-w-0 items-center gap-2">
+                  <span
+                    className="size-2.5 shrink-0 rounded-full"
+                    style={{ backgroundColor: colors[index % colors.length] }}
+                    aria-hidden="true"
+                  />
+                  <span className="truncate" title={item.name}>
+                    {item.name}
+                  </span>
+                </span>
+                <span className="shrink-0 font-medium">
+                  {number.format(item.value)}{" "}
+                  <span className="ml-1 text-xs font-normal text-muted-foreground">
+                    ({percent.format(item.value / total)})
+                  </span>
+                </span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </CardContent>
+    </Card>
+  );
+}
+
+function DeviceCard({
+  items,
+  loading,
+}: {
+  items?: Report["devices"];
+  loading: boolean;
+}) {
+  const total = items?.reduce((sum, item) => sum + item.users, 0) ?? 0;
+  return (
+    <Card className="gap-0 border border-border/60 py-0 shadow-sm">
+      <CardHeader className="flex items-start justify-between border-b px-5 py-5 sm:px-6">
+        <div>
+          <CardTitle className="text-lg font-semibold">
+            Visitors by device
+          </CardTitle>
+          <CardDescription className="mt-1">
+            The screens visitors use
+          </CardDescription>
+        </div>
+        <Smartphone className="size-5 text-primary" aria-hidden="true" />
+      </CardHeader>
+      <CardContent className="px-5 py-5 sm:px-6">
+        {loading ? (
+          <Skeleton className="h-36 w-full" />
+        ) : items?.length && total ? (
+          <div className="flex flex-col gap-6">
+            <div
+              className="flex h-4 overflow-hidden rounded-full bg-muted"
+              role="img"
+              aria-label="Device share by users"
+            >
+              {items.map((item, index) => (
+                <div
+                  key={item.name}
+                  className="h-full transition-[width] duration-700 motion-reduce:transition-none"
+                  style={{
+                    width: `${(item.users / total) * 100}%`,
+                    backgroundColor: colors[index % colors.length],
+                  }}
+                  title={`${item.name}: ${number.format(item.users)} users`}
+                />
+              ))}
+            </div>
+            <div className="grid gap-3 sm:grid-cols-3">
+              {items.map((item, index) => (
+                <div
+                  key={item.name}
+                  className="rounded-xl border bg-muted/20 p-4"
+                >
+                  <div className="flex items-center gap-2 text-sm text-muted-foreground">
+                    <span
+                      className="size-2.5 rounded-full"
+                      style={{ backgroundColor: colors[index % colors.length] }}
+                      aria-hidden="true"
+                    />
+                    <span className="capitalize">{item.name}</span>
+                  </div>
+                  <p className="mt-3 text-2xl font-semibold">
+                    {number.format(item.users)}
+                  </p>
+                  <p className="mt-1 text-xs text-muted-foreground">
+                    {percent.format(item.users / total)} of device breakdown
+                  </p>
+                </div>
+              ))}
+            </div>
+          </div>
+        ) : (
+          <EmptyChart>No device data in this period.</EmptyChart>
+        )}
+      </CardContent>
+    </Card>
+  );
+}
+
+function RankedCard({
+  title,
+  description,
+  icon: Icon,
+  items,
+  loading,
+  unit,
+}: {
+  title: string;
+  description: string;
+  icon: typeof Users;
+  items?: Array<{ label: string; value: number }>;
+  loading: boolean;
+  unit: string;
+}) {
+  const max = Math.max(1, ...(items?.map((item) => item.value) ?? []));
+  return (
+    <Card className="gap-0 border border-border/60 py-0 shadow-sm">
+      <CardHeader className="flex items-start justify-between border-b px-5 py-5 sm:px-6">
+        <div>
+          <CardTitle className="text-lg font-semibold">{title}</CardTitle>
+          <CardDescription className="mt-1">{description}</CardDescription>
+        </div>
+        <Icon className="size-5 text-primary" aria-hidden="true" />
+      </CardHeader>
+      <CardContent className="px-5 py-3 sm:px-6">
+        {loading ? (
+          <div className="flex flex-col gap-4 py-4">
+            {[0, 1, 2, 3].map((item) => (
+              <Skeleton key={item} className="h-11 w-full" />
+            ))}
+          </div>
+        ) : items?.length ? (
+          <ol className="divide-y">
+            {items.map((item, index) => (
+              <li
+                key={`${item.label}-${index}`}
+                className="group flex items-center gap-3 py-3 transition-colors hover:bg-muted/30"
+              >
+                <span className="w-5 shrink-0 text-xs font-medium text-muted-foreground">
+                  {String(index + 1).padStart(2, "0")}
+                </span>
+                <div className="min-w-0 flex-1">
+                  <div className="mb-2 flex items-baseline justify-between gap-3 text-sm">
+                    <span
+                      className="min-w-0 truncate font-medium"
+                      title={item.label}
+                    >
+                      {item.label}
+                    </span>
+                    <span
+                      className="shrink-0 font-semibold tabular-nums"
+                      aria-label={`${number.format(item.value)} ${unit}`}
+                    >
+                      {number.format(item.value)}
+                    </span>
+                  </div>
+                  <Progress
+                    value={(item.value / max) * 100}
+                    className="h-1.5"
+                    aria-label={`${item.label} relative to the top entry`}
+                  />
+                </div>
+              </li>
+            ))}
+          </ol>
+        ) : (
+          <EmptyChart>No data in this period.</EmptyChart>
+        )}
+      </CardContent>
+    </Card>
+  );
+}
+
+function LegendDot({ color, label }: { color: string; label: string }) {
+  return (
+    <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
+      <span className={`size-2.5 rounded-full ${color}`} aria-hidden="true" />
+      {label}
+    </span>
+  );
+}
+
+function EmptyChart({ children }: { children: React.ReactNode }) {
+  return (
+    <div className="flex min-h-40 items-center justify-center text-center text-sm text-muted-foreground">
+      {children}
+    </div>
   );
 }

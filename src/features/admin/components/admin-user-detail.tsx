@@ -3,8 +3,9 @@
 import Link from "next/link";
 import { useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, Ban, ShieldCheck } from "lucide-react";
+import { ArrowLeft, Ban, Copy, Mail, ShieldCheck } from "lucide-react";
 import { toast } from "sonner";
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { AdminWorkspace } from "@/features/admin/components/admin-workspace";
 import { VendorProfileSidebar } from "@/features/admin/components/vendor-profile-sidebar";
 import { VendorOverviewPanel } from "@/features/admin/components/vendor-overview-panel";
@@ -18,6 +19,7 @@ import {
 } from "@/features/admin/hooks/use-admin-dashboard";
 import {
   getVerificationLabel,
+  getUserInitials,
   isUserSuspended,
 } from "@/features/admin/lib/user-display";
 import { Badge } from "@/components/ui/badge";
@@ -141,6 +143,7 @@ export function AdminUserDetail({
               </header>
 
               <SuspensionNotice user={user} />
+              <EmailVerificationNotice user={user} canCopyLink={isAdmin} />
 
               <div className="mt-7 grid items-start gap-6 lg:grid-cols-[376px_minmax(0,1fr)]">
                 <VendorProfileSidebar
@@ -193,6 +196,10 @@ function UserProfile({
         onPrint={onPrint}
       />
       <SuspensionNotice user={user} />
+      <EmailVerificationNotice
+        user={user}
+        canCopyLink={canPerformAdminActions}
+      />
       <div className="mt-7 grid items-start gap-6 lg:grid-cols-[376px_minmax(0,1fr)]">
         <UserProfileSidebar
           user={user}
@@ -220,6 +227,60 @@ function SuspensionNotice({ user }: { user: AdminUser }) {
       <p className="mt-1 whitespace-pre-wrap break-words text-sm text-muted-foreground">
         {user.suspensionReason?.trim() || "Suspension reason is not available."}
       </p>
+    </section>
+  );
+}
+
+function EmailVerificationNotice({
+  user,
+  canCopyLink,
+}: {
+  user: AdminUser;
+  canCopyLink: boolean;
+}) {
+  async function copyVerificationLink() {
+    const url = new URL("/verify", window.location.origin);
+    url.searchParams.set("email", user.email);
+    try {
+      await navigator.clipboard.writeText(url.toString());
+      toast.success("Verification link copied.");
+    } catch {
+      toast.error("Could not copy the verification link. Please try again.");
+    }
+  }
+
+  return (
+    <section
+      aria-label="Email verification status"
+      className="mt-6 rounded-xl border bg-card p-5"
+    >
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <div className="flex items-center gap-2 font-semibold">
+            <Mail
+              className={
+                user.isVerified ? "size-5 text-success" : "size-5 text-warning"
+              }
+              aria-hidden="true"
+            />
+            Email {user.isVerified ? "verified" : "not verified"}
+          </div>
+          <p className="mt-1 text-sm text-muted-foreground">{user.email}</p>
+        </div>
+        {!user.isVerified && canCopyLink && (
+          <Button variant="outline" onClick={() => void copyVerificationLink()}>
+            <Copy data-icon="inline-start" />
+            Copy verification link
+          </Button>
+        )}
+      </div>
+      {!user.isVerified && (
+        <p className="mt-3 text-sm text-muted-foreground">
+          This account cannot sign in until the email is verified. Share the
+          link so the account holder can request a new OTP on the verification
+          page.
+        </p>
+      )}
     </section>
   );
 }
@@ -318,57 +379,91 @@ function EditUserDialog({ user }: { user: AdminUser }) {
       <Button variant="outline" onClick={openEditor}>
         Edit Profile
       </Button>
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>Edit account details</DialogTitle>
+      <DialogContent className="max-h-[calc(100dvh-2rem)] gap-0 overflow-y-auto p-0 sm:max-w-lg">
+        <DialogHeader className="gap-2 pt-6 pr-14 pb-5 pl-5 sm:pl-6">
+          <DialogTitle className="text-xl">Edit account details</DialogTitle>
           <DialogDescription>
-            Update the contact details for {user.fullName}. Roles and account
-            controls remain restricted to administrators.
+            Update this account’s name and contact information.
           </DialogDescription>
         </DialogHeader>
-        <FieldGroup>
-          <Field data-invalid={!fullName.trim()}>
-            <FieldLabel htmlFor="admin-user-full-name">Full name</FieldLabel>
-            <Input
-              id="admin-user-full-name"
-              value={fullName}
-              onChange={(event) => setFullName(event.target.value)}
-              aria-invalid={!fullName.trim()}
-            />
-          </Field>
-          <Field>
-            <FieldLabel htmlFor="admin-user-phone">Phone number</FieldLabel>
-            <Input
-              id="admin-user-phone"
-              value={phone}
-              onChange={(event) => setPhone(event.target.value)}
-            />
-          </Field>
-          <Field>
-            <FieldLabel htmlFor="admin-user-location">Location</FieldLabel>
-            <Input
-              id="admin-user-location"
-              value={location}
-              onChange={(event) => setLocation(event.target.value)}
-            />
-          </Field>
-        </FieldGroup>
-        <DialogFooter>
-          <Button
-            variant="outline"
-            onClick={() => setOpen(false)}
-            disabled={updateUser.isPending}
-          >
-            Cancel
-          </Button>
-          <Button
-            onClick={() => updateUser.mutate()}
-            disabled={updateUser.isPending || !fullName.trim()}
-          >
-            {updateUser.isPending && <Spinner data-icon="inline-start" />}
-            {updateUser.isPending ? "Saving..." : "Save changes"}
-          </Button>
-        </DialogFooter>
+
+        <div className="flex min-w-0 items-center gap-3 border-y bg-muted/30 px-5 py-4 sm:px-6">
+          <Avatar className="size-12">
+            <AvatarImage src={user.avatar ?? undefined} alt="" />
+            <AvatarFallback className="bg-primary/10 font-medium text-primary">
+              {getUserInitials(user.fullName)}
+            </AvatarFallback>
+          </Avatar>
+          <div className="min-w-0 flex-1">
+            <p className="truncate font-semibold">{user.fullName}</p>
+            <p className="truncate text-xs text-muted-foreground">
+              {user.email}
+            </p>
+          </div>
+          <Badge variant="outline" className="shrink-0 capitalize">
+            {user.role.toLowerCase()}
+          </Badge>
+        </div>
+
+        <form
+          onSubmit={(event) => {
+            event.preventDefault();
+            if (!updateUser.isPending && fullName.trim()) updateUser.mutate();
+          }}
+        >
+          <FieldGroup className="px-5 py-6 sm:grid sm:grid-cols-2 sm:px-6">
+            <Field className="sm:col-span-2" data-invalid={!fullName.trim()}>
+              <FieldLabel htmlFor="admin-user-full-name">Full name</FieldLabel>
+              <Input
+                id="admin-user-full-name"
+                value={fullName}
+                onChange={(event) => setFullName(event.target.value)}
+                autoComplete="name"
+                aria-invalid={!fullName.trim()}
+                required
+              />
+            </Field>
+            <Field>
+              <FieldLabel htmlFor="admin-user-phone">Phone number</FieldLabel>
+              <Input
+                id="admin-user-phone"
+                type="tel"
+                value={phone}
+                onChange={(event) => setPhone(event.target.value)}
+                autoComplete="tel"
+                placeholder="Add phone number"
+              />
+            </Field>
+            <Field>
+              <FieldLabel htmlFor="admin-user-location">Location</FieldLabel>
+              <Input
+                id="admin-user-location"
+                value={location}
+                onChange={(event) => setLocation(event.target.value)}
+                placeholder="Add location"
+              />
+            </Field>
+          </FieldGroup>
+          <DialogFooter className="mx-0 mb-0 px-5 py-4 sm:px-6">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setOpen(false)}
+              disabled={updateUser.isPending}
+              className="w-full sm:w-auto"
+            >
+              Cancel
+            </Button>
+            <Button
+              type="submit"
+              disabled={updateUser.isPending || !fullName.trim()}
+              className="w-full sm:w-auto"
+            >
+              {updateUser.isPending && <Spinner data-icon="inline-start" />}
+              {updateUser.isPending ? "Saving..." : "Save changes"}
+            </Button>
+          </DialogFooter>
+        </form>
       </DialogContent>
     </Dialog>
   );

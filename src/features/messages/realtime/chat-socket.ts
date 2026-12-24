@@ -3,9 +3,9 @@ import { io, type Socket } from "socket.io-client";
 const DEFAULT_SOCKET_URL = "https://propertyark-backend.onrender.com";
 
 export const chatSocketEvents = {
-  join: process.env.NEXT_PUBLIC_CHAT_SOCKET_JOIN_EVENT || "join-session",
-  leave: process.env.NEXT_PUBLIC_CHAT_SOCKET_LEAVE_EVENT || "leave-session",
-  message: process.env.NEXT_PUBLIC_CHAT_SOCKET_MESSAGE_EVENT || "new-message",
+  join: "chat:join",
+  leave: "chat:leave",
+  message: "chat:new-message",
 } as const;
 
 let chatSocket: Socket | null = null;

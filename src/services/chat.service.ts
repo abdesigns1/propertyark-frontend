@@ -1,5 +1,6 @@
 import { api } from "@/services/axios";
 import axios from "axios";
+import { useAuthStore } from "@/store/auth.store";
 import type {
   ChatMessage,
   ChatParticipant,
@@ -152,6 +153,18 @@ function normalizeParticipant(value: unknown): ChatParticipant | null {
 
 function normalizeSession(value: unknown, index = 0): ChatSession {
   const source = asRecord(value);
+  const currentUserId =
+    useAuthStore.getState().userId ?? useAuthStore.getState().user?.id ?? "";
+  const counterpart = (
+    Array.isArray(source.participants) ? source.participants : []
+  )
+    .map(asRecord)
+    .find(
+      (entry) => {
+        const id = text(entry, ["userId"], text(asRecord(entry.user), ["id"]));
+        return Boolean(id && id !== currentUserId);
+      },
+    );
   const participant = normalizeParticipant(
     source.participant ??
       source.otherParticipant ??
@@ -161,7 +174,9 @@ function normalizeSession(value: unknown, index = 0): ChatSession {
       source.initiator ??
       source.createdBy ??
       source.vendor ??
-      source.user,
+      source.user ??
+      counterpart?.user ??
+      counterpart,
   );
   const lastMessageRecord = asRecord(source.lastMessage);
   const createdAt = text(
@@ -348,11 +363,7 @@ function normalizeSupportRequest(value: unknown, index = 0): SupportRequest {
     status: (
       explicitStatus || (sessionId ? "ACTIVE" : "PENDING")
     ).toUpperCase() as ChatSessionStatus,
-    updatedAt: text(
-      source,
-      ["resolvedAt", "updatedAt"],
-      session.updatedAt,
-    ),
+    updatedAt: text(source, ["resolvedAt", "updatedAt"], session.updatedAt),
     participant: requester ?? session.participant,
     requestId,
     sessionCandidates: collectIdentifierCandidates(value),
@@ -471,6 +482,29 @@ export const chatService = {
       );
   },
 
+  async getPresence(userIds: string[]) {
+    const batches: string[][] = [];
+    for (let index = 0; index < userIds.length; index += 100) {
+      batches.push(userIds.slice(index, index + 100));
+    }
+    const responses = await Promise.all(
+      batches.map((batch) =>
+        api.get<unknown>("/chat/presence", {
+          params: { userIds: batch.join(",") },
+        }),
+      ),
+    );
+    return Object.fromEntries(
+      responses.flatMap(({ data }) =>
+        findRows(data, ["users", "presence"]).flatMap((value) => {
+          const item = asRecord(value);
+          const userId = text(item, ["userId", "id"]);
+          return userId ? [[userId, item.isOnline === true] as const] : [];
+        }),
+      ),
+    ) as Record<string, boolean>;
+  },
+
   async findParticipantByEmail(email: string) {
     const normalizedEmail = email.trim().toLowerCase();
     if (!normalizedEmail) return null;
@@ -535,7 +569,10 @@ export const chatService = {
           .map(normalizeSupportRequest)
           .filter((request) => request.status === status),
       );
-      pages = Math.max(1, numberValue(asRecord(result.pagination), ["pages"], 1));
+      pages = Math.max(
+        1,
+        numberValue(asRecord(result.pagination), ["pages"], 1),
+      );
       page += 1;
     } while (status === "RESOLVED" && page <= pages);
 
@@ -619,7 +656,9 @@ export const chatService = {
   async resolveSupport(request: SupportRequest, resolutionNote: string) {
     // The resolve route looks up ChatRequest.id, not ChatSession.id.
     if (request.status === "ACTIVE" && request.requestId === request.id) {
-      throw new Error("This chat is missing its support request ID. Refresh the support page and try again.");
+      throw new Error(
+        "This chat is missing its support request ID. Refresh the support page and try again.",
+      );
     }
     return api.patch(
       `/chat/support/${encodeURIComponent(request.requestId)}/resolve`,

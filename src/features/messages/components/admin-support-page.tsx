@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { FormEvent, useState } from "react";
+import { FormEvent, useEffect, useState } from "react";
 import {
   ArrowLeft,
   Check,
@@ -17,6 +17,8 @@ import { AdminWorkspace } from "@/features/admin/components/admin-workspace";
 import { ConversationPanel } from "@/features/messages/components/messaging-page";
 import {
   useAvailableStaff,
+  useChatPresence,
+  useChatRealtime,
   usePendingSupportRequests,
   useSupportActions,
 } from "@/features/messages/hooks/use-chat";
@@ -67,6 +69,7 @@ import { Spinner } from "@/components/ui/spinner";
 import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
 import { getApiErrorMessage } from "@/services/api-error";
+import { disconnectChatSocket } from "@/features/messages/realtime/chat-socket";
 import { useAuthStore } from "@/store/auth.store";
 import {
   getRoleChangeRequestTarget,
@@ -97,6 +100,8 @@ function supportActionId(request: SupportRequest) {
 }
 
 export function AdminSupportPage() {
+  useChatRealtime(null);
+  useEffect(() => () => disconnectChatSocket(), []);
   const [status, setStatus] = useState<ChatSessionStatus>("PENDING");
   const [priority, setPriority] = useState<SupportPriority | "ALL">("ALL");
   const requestsQuery = usePendingSupportRequests(status);
@@ -117,6 +122,27 @@ export function AdminSupportPage() {
   const [selectedRequest, setSelectedRequest] = useState<SupportRequest | null>(
     null,
   );
+  const presenceQuery = useChatPresence([
+    ...(requestsQuery.data ?? []).map(
+      (request) => request.requester?.id ?? request.participant?.id ?? "",
+    ),
+    selectedRequest?.requester?.id ?? selectedRequest?.participant?.id ?? "",
+  ]);
+  const presence = presenceQuery.data;
+  const withPresence = (request: SupportRequest): SupportRequest => {
+    const update = (person: SupportRequest["requester"]) =>
+      person
+        ? { ...person, isOnline: presence?.[person.id] ?? person.isOnline }
+        : null;
+    return {
+      ...request,
+      requester: update(request.requester),
+      participant: update(request.participant),
+    };
+  };
+  const selectedWithPresence = selectedRequest
+    ? withPresence(selectedRequest)
+    : null;
   const [mobileProfileOpen, setMobileProfileOpen] = useState(false);
   const [dialog, setDialog] = useState<
     | { type: "transfer"; request: SupportRequest }
@@ -277,7 +303,7 @@ export function AdminSupportPage() {
                   {visibleRequests.map((request) => (
                     <SupportQueueItem
                       key={request.requestId}
-                      request={request}
+                      request={withPresence(request)}
                       selected={
                         selectedRequest?.requestId === request.requestId
                       }
@@ -314,14 +340,12 @@ export function AdminSupportPage() {
                     />
                   ))}
                 </div>
+              ) : priority === "ALL" ? (
+                <QueueEmpty status={status} />
               ) : (
-                priority === "ALL" ? (
-                  <QueueEmpty status={status} />
-                ) : (
-                  <div className="p-6 text-center text-sm text-muted-foreground">
-                    No {titleCase(priority)} priority requests in this list.
-                  </div>
-                )
+                <div className="p-6 text-center text-sm text-muted-foreground">
+                  No {titleCase(priority)} priority requests in this list.
+                </div>
               )}
             </div>
           </aside>
@@ -335,7 +359,7 @@ export function AdminSupportPage() {
           >
             {selectedRequest?.status === "PENDING" ? (
               <PendingConversation
-                request={selectedRequest}
+                request={selectedWithPresence!}
                 pending={actions.accept.isPending}
                 canAccept={Boolean(
                   currentUserId &&
@@ -348,7 +372,7 @@ export function AdminSupportPage() {
               />
             ) : selectedRequest ? (
               <ConversationPanel
-                session={selectedRequest}
+                session={selectedWithPresence!}
                 onBack={() => setSelectedRequest(null)}
                 embedded
                 fillAvailableHeight
@@ -396,7 +420,7 @@ export function AdminSupportPage() {
 
           <aside className="hidden overscroll-contain overflow-y-auto bg-muted/20 xl:block xl:h-full xl:min-h-0 xl:border-l">
             <CustomerProfilePanel
-              request={selectedRequest}
+              request={selectedWithPresence}
               currentUserId={currentUserId}
               canManageVendorRoles={currentRole === "admin"}
               approvingRoleChange={actions.approveRoleChange.isPending}
@@ -414,7 +438,7 @@ export function AdminSupportPage() {
             <SheetTitle>Customer profile</SheetTitle>
           </SheetHeader>
           <CustomerProfilePanel
-            request={selectedRequest}
+            request={selectedWithPresence}
             currentUserId={currentUserId}
             canManageVendorRoles={currentRole === "admin"}
             approvingRoleChange={actions.approveRoleChange.isPending}
@@ -849,7 +873,10 @@ function CustomerProfilePanel({
         <ProfileField label="Priority" value={titleCase(request.priority)} />
         <ProfileField label="Status" value={titleCase(request.status)} />
         {request.resolutionNote && (
-          <ProfileField label="Resolution note" value={request.resolutionNote} />
+          <ProfileField
+            label="Resolution note"
+            value={request.resolutionNote}
+          />
         )}
         <ProfileField
           label="Created"
@@ -1087,9 +1114,7 @@ function ResolveDialog({
           </Button>
           <Button
             disabled={!request || !note.trim() || pending}
-            onClick={() =>
-              request && onResolve(request, note.trim())
-            }
+            onClick={() => request && onResolve(request, note.trim())}
           >
             {pending && <Spinner data-icon="inline-start" />} Resolve request
           </Button>

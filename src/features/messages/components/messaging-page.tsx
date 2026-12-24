@@ -16,6 +16,7 @@ import { toast } from "sonner";
 import { useDashboardUser } from "@/features/dashboard/hooks/use-dashboard-user";
 import {
   useChatMessages,
+  useChatPresence,
   useChatProperty,
   useChatRealtime,
   useChatSessions,
@@ -115,6 +116,9 @@ export function MessagingPage({
     (state) => state.userId ?? state.user?.id ?? "",
   );
   const sessionsQuery = useChatSessions();
+  const presenceQuery = useChatPresence(
+    (sessionsQuery.data ?? []).map((session) => session.participant?.id ?? ""),
+  );
   const [search, setSearch] = useState("");
   const [selectedId, setSelectedId] = useState<string | null | undefined>(
     initialSessionId,
@@ -123,26 +127,34 @@ export function MessagingPage({
   const sessions = useMemo(
     () =>
       (sessionsQuery.data ?? []).map((session) => {
-        if (
-          !initialParticipantName ||
-          !initialSessionId ||
-          session.id !== initialSessionId
-        ) {
-          return session;
-        }
+        const overrideName =
+          initialParticipantName && session.id === initialSessionId
+            ? initialParticipantName
+            : null;
+        const participant = session.participant;
+        if (!participant && !overrideName) return session;
 
+        const participantId = participant?.id ?? "";
         return {
           ...session,
           participant: {
-            id: session.participant?.id ?? "",
-            name: initialParticipantName,
-            avatarUrl: session.participant?.avatarUrl ?? null,
-            role: session.participant?.role ?? "USER",
-            isOnline: session.participant?.isOnline ?? false,
+            id: participantId,
+            name: overrideName ?? participant?.name ?? "PropertyArk user",
+            avatarUrl: participant?.avatarUrl ?? null,
+            role: participant?.role ?? "USER",
+            isOnline:
+              presenceQuery.data?.[participantId] ??
+              participant?.isOnline ??
+              false,
           },
         };
       }),
-    [initialParticipantName, initialSessionId, sessionsQuery.data],
+    [
+      initialParticipantName,
+      initialSessionId,
+      presenceQuery.data,
+      sessionsQuery.data,
+    ],
   );
   const visibleSessions = useMemo(() => {
     const term = search.trim().toLowerCase();

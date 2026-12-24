@@ -127,6 +127,24 @@ export function useChatSessions(
   });
 }
 
+export function useChatPresence(userIds: string[]) {
+  const token = useAuthStore((state) => state.accessToken);
+  const currentUserId = useAuthStore(
+    (state) => state.userId ?? state.user?.id ?? "",
+  );
+  const ids = [
+    ...new Set(userIds.filter((id) => id && id !== currentUserId)),
+  ].sort();
+  return useQuery({
+    queryKey: ["chat", "presence", currentUserId, ids.join(",")],
+    queryFn: () => chatService.getPresence(ids),
+    enabled: Boolean(token && ids.length),
+    staleTime: 5_000,
+    refetchInterval: 10_000,
+    refetchOnWindowFocus: true,
+  });
+}
+
 export function useChatMessages(sessionId: string | null) {
   const currentUserId = useAuthStore(
     (state) => state.userId ?? state.user?.id ?? "",

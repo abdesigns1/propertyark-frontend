@@ -7,6 +7,37 @@ import {
 } from "@/hooks/use-auth-session-ready";
 import { activateAuthSessionChannel } from "@/services/auth-session-channel";
 import { AUTH_STORAGE_KEY, useAuthStore } from "@/store/auth.store";
+import {
+  disconnectChatSocket,
+  getChatSocket,
+} from "@/features/messages/realtime/chat-socket";
+
+function ChatSocketConnection() {
+  const accessToken = useAuthStore((state) => state.accessToken);
+  const authenticated = useAuthStore((state) => state.isAuthenticated);
+  const role = useAuthStore((state) => state.role);
+
+  useEffect(() => {
+    // Staff availability is managed from the support workspace. Connecting
+    // admins on every page would also mark them available for new requests.
+    if (!authenticated || !accessToken) {
+      disconnectChatSocket();
+      return;
+    }
+    if (!["buyer", "vendor", "user"].includes(role ?? "")) return;
+
+    const socket = getChatSocket(accessToken);
+    if (!socket.connected) socket.connect();
+
+    return () => {
+      // AuthSessionProvider remains mounted across page navigation, so the
+      // backend can track presence while a user browses outside the inbox.
+      disconnectChatSocket();
+    };
+  }, [accessToken, authenticated, role]);
+
+  return null;
+}
 
 export function AuthSessionProvider({
   children,
@@ -49,5 +80,10 @@ export function AuthSessionProvider({
     return () => window.removeEventListener("storage", synchronizeSession);
   }, []);
 
-  return children;
+  return (
+    <>
+      <ChatSocketConnection />
+      {children}
+    </>
+  );
 }

@@ -175,9 +175,69 @@ export async function GET(request: Request) {
       );
     }
 
-    const requestedDays = Number(new URL(request.url).searchParams.get("days"));
-    const days = [7, 28, 90].includes(requestedDays) ? requestedDays : 28;
-    const dateRanges = [{ startDate: `${days - 1}daysAgo`, endDate: "today" }];
+    const params = new URL(request.url).searchParams;
+    const requestedPeriod = params.get("period") ?? "default";
+    const period = [
+      "default",
+      "today",
+      "week",
+      "month",
+      "year",
+      "custom",
+    ].includes(requestedPeriod)
+      ? requestedPeriod
+      : "default";
+    const today = new Date();
+    const dateString = (date: Date) => date.toISOString().slice(0, 10);
+    let startDate: string;
+    let endDate = "today";
+
+    if (period === "custom") {
+      const start = params.get("startDate") ?? "";
+      const end = params.get("endDate") ?? "";
+      const validDate = (value: string) =>
+        /^\d{4}-\d{2}-\d{2}$/.test(value) &&
+        !Number.isNaN(Date.parse(`${value}T00:00:00Z`)) &&
+        dateString(new Date(`${value}T00:00:00Z`)) === value;
+      // Client dates use the admin's local day, which may be ahead of UTC.
+      const latestLocalToday = dateString(
+        new Date(today.getTime() + 86_400_000),
+      );
+      if (
+        !validDate(start) ||
+        !validDate(end) ||
+        start > end ||
+        end > latestLocalToday
+      ) {
+        return json(
+          { error: "Choose a valid date range ending today or earlier." },
+          400,
+        );
+      }
+      startDate = start;
+      endDate = end;
+    } else if (period === "default") {
+      // GA4 launched in 2020; this covers all available GA4 history.
+      startDate = "2020-01-01";
+    } else if (period === "today") {
+      startDate = "today";
+    } else {
+      const start = new Date(today);
+      if (period === "week") start.setDate(today.getDate() - 6);
+      if (period === "month") start.setMonth(today.getMonth() - 1);
+      if (period === "year") start.setFullYear(today.getFullYear() - 1);
+      startDate = dateString(start);
+    }
+    const rangeStart = startDate === "today" ? dateString(today) : startDate;
+    const rangeEnd = endDate === "today" ? dateString(today) : endDate;
+    const spanDays = Math.ceil(
+      (Date.parse(`${rangeEnd}T00:00:00Z`) -
+        Date.parse(`${rangeStart}T00:00:00Z`)) /
+        86_400_000,
+    );
+    const trendDimension =
+      period === "today" ? "dateHour" : spanDays > 120 ? "yearMonth" : "date";
+    const dateRanges = [{ startDate, endDate }];
     const publicPagesOnly = {
       notExpression: {
         filter: {
@@ -228,10 +288,11 @@ export async function GET(request: Request) {
       {
         dateRanges,
         dimensionFilter: publicPagesOnly,
-        dimensions: [{ name: "date" }],
+        dimensions: [{ name: trendDimension }],
         metrics: [{ name: "activeUsers" }, { name: "sessions" }],
-        limit: days,
-        orderBys: [{ dimension: { dimensionName: "date" } }],
+        limit:
+          trendDimension === "yearMonth" ? 240 : Math.max(24, spanDays + 1),
+        orderBys: [{ dimension: { dimensionName: trendDimension } }],
       },
       {
         dateRanges,
@@ -321,7 +382,10 @@ export async function GET(request: Request) {
       reports;
     const totals = summary.rows?.[0];
     return json({
-      days,
+      period,
+      startDate: rangeStart,
+      endDate: rangeEnd,
+      trendGranularity: trendDimension,
       totals: {
         activeUsers: metric(totals),
         sessions: metric(totals, 1),

@@ -5,6 +5,8 @@ import { useQuery } from "@tanstack/react-query";
 import { useReducedMotion } from "framer-motion";
 import {
   Activity,
+  ArrowDownToLine,
+  CalendarDays,
   ChartNoAxesCombined,
   Clock3,
   Eye,
@@ -38,13 +40,20 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import { ChartContainer } from "@/components/ui/chart";
+import { Field, FieldGroup, FieldLabel } from "@/components/ui/field";
+import { Input } from "@/components/ui/input";
 import { Progress } from "@/components/ui/progress";
 import { Skeleton } from "@/components/ui/skeleton";
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { api } from "@/services/axios";
+import type { ReportFilterPeriod } from "@/services/admin-reports.service";
 import { useAuthStore } from "@/store/auth.store";
 
 type Report = {
-  days: number;
+  period: ReportFilterPeriod;
+  startDate: string;
+  endDate: string;
+  trendGranularity: "date" | "dateHour" | "yearMonth";
   totals: {
     activeUsers: number;
     sessions: number;
@@ -63,7 +72,14 @@ type Report = {
   events: Array<{ name: string; count: number }>;
 };
 
-const periods = [7, 28, 90] as const;
+const periodOptions: Array<{ value: ReportFilterPeriod; label: string }> = [
+  { value: "default", label: "Default" },
+  { value: "today", label: "Today" },
+  { value: "week", label: "Week" },
+  { value: "month", label: "Month" },
+  { value: "year", label: "Year" },
+  { value: "custom", label: "Custom" },
+];
 const number = new Intl.NumberFormat("en-NG");
 const compact = new Intl.NumberFormat("en-NG", {
   notation: "compact",
@@ -100,26 +116,74 @@ function duration(seconds: number) {
 }
 
 function displayDate(value: string) {
+  if (/^\d{10}$/.test(value)) return `${value.slice(8)}:00`;
+  if (/^\d{6}$/.test(value)) {
+    return new Intl.DateTimeFormat("en-NG", {
+      month: "short",
+      year: "2-digit",
+    }).format(
+      new Date(
+        Date.UTC(Number(value.slice(0, 4)), Number(value.slice(4, 6)) - 1, 1),
+      ),
+    );
+  }
   return /^\d{8}$/.test(value)
     ? `${value.slice(4, 6)}/${value.slice(6, 8)}`
     : value;
 }
 
+function dateInputValue(date: Date) {
+  const offset = date.getTimezoneOffset() * 60_000;
+  return new Date(date.getTime() - offset).toISOString().slice(0, 10);
+}
+
+function defaultCustomRange() {
+  const end = new Date();
+  const start = new Date(end);
+  start.setDate(end.getDate() - 30);
+  return { start: dateInputValue(start), end: dateInputValue(end) };
+}
+
+function csvCell(value: string | number) {
+  const text = String(value);
+  const safe =
+    typeof value === "string" && /^[=+\-@\t\r]/.test(text) ? `'${text}` : text;
+  return `"${safe.replaceAll('"', '""')}"`;
+}
+
 export function AdminGoogleAnalyticsPage() {
-  const [days, setDays] = useState<(typeof periods)[number]>(28);
+  const [period, setPeriod] = useState<ReportFilterPeriod>("default");
+  const [showCustomRange, setShowCustomRange] = useState(false);
+  const [customRange, setCustomRange] = useState(defaultCustomRange);
+  const customRangeValid =
+    period !== "custom" ||
+    (Boolean(customRange.start && customRange.end) &&
+      customRange.start <= customRange.end &&
+      customRange.end <= dateInputValue(new Date()));
   const role = useAuthStore((state) => state.role);
   const userId = useAuthStore((state) => state.userId);
   const authenticated = useAuthStore((state) => state.isAuthenticated);
   const query = useQuery({
-    queryKey: ["admin-google-analytics", userId, days],
+    queryKey: [
+      "admin-google-analytics",
+      userId,
+      period,
+      customRange.start,
+      customRange.end,
+    ],
     queryFn: async () => {
       const response = await api.get<Report>("/api/admin/google-analytics", {
         baseURL: window.location.origin,
-        params: { days },
+        params: {
+          period,
+          ...(period === "custom"
+            ? { startDate: customRange.start, endDate: customRange.end }
+            : {}),
+        },
       });
       return response.data;
     },
-    enabled: authenticated && role === "admin",
+    enabled: authenticated && role === "admin" && customRangeValid,
     staleTime: 5 * 60 * 1000,
     retry: 1,
   });
@@ -134,6 +198,81 @@ export function AdminGoogleAnalyticsPage() {
   const report = query.data;
   const totals = report?.totals;
   const loading = query.isPending;
+
+  function exportData() {
+    if (!report) return;
+    const rows: Array<Array<string | number>> = [
+      ["Section", "Item", "Metric", "Value"],
+      [
+        "Report",
+        "Period",
+        "Selection",
+        periodOptions.find((item) => item.value === period)?.label ?? period,
+      ],
+      ["Report", "Date range", "Start", report.startDate],
+      ["Report", "Date range", "End", report.endDate],
+      ...(
+        [
+          ["Active users", report.totals.activeUsers],
+          ["Sessions", report.totals.sessions],
+          ["Page views", report.totals.views],
+          ["New users", report.totals.newUsers],
+          ["Engagement rate (%)", report.totals.engagementRate * 100],
+          [
+            "Average session duration (seconds)",
+            report.totals.averageSessionDuration,
+          ],
+          ["Events", report.totals.events],
+          ["Engaged sessions", report.totals.engagedSessions],
+        ] as Array<[string, number]>
+      ).map(([name, value]) => ["Summary", name, "Value", value]),
+      ...report.trend.flatMap((item) => [
+        ["Visitor trend", item.date, "Active users", item.users],
+        ["Visitor trend", item.date, "Sessions", item.sessions],
+      ]),
+      ...report.pages.map((item) => [
+        "Top pages",
+        item.path,
+        "Page views",
+        item.views,
+      ]),
+      ...report.channels.map((item) => [
+        "Traffic channels",
+        item.name,
+        "Sessions",
+        item.sessions,
+      ]),
+      ...report.countries.map((item) => [
+        "Countries",
+        item.name,
+        "Active users",
+        item.users,
+      ]),
+      ...report.devices.map((item) => [
+        "Devices",
+        item.name,
+        "Active users",
+        item.users,
+      ]),
+      ...report.events.map((item) => [
+        "Events",
+        item.name,
+        "Event count",
+        item.count,
+      ]),
+    ];
+    const csv = rows.map((row) => row.map(csvCell).join(",")).join("\r\n");
+    const url = URL.createObjectURL(
+      new Blob(["\uFEFF", csv], { type: "text/csv;charset=utf-8" }),
+    );
+    const anchor = document.createElement("a");
+    anchor.href = url;
+    anchor.download = `propertyark-google-analytics-${report.startDate}-${report.endDate}.csv`;
+    document.body.appendChild(anchor);
+    anchor.click();
+    anchor.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 0);
+  }
 
   return (
     <AdminWorkspace>
@@ -152,36 +291,99 @@ export function AdminGoogleAnalyticsPage() {
               staff pages are excluded from these reports.
             </p>
           </div>
-          <div className="flex flex-wrap items-center gap-2">
-            <div
-              className="flex rounded-xl border bg-card p-1 shadow-sm"
+          <div className="flex min-w-0 flex-col gap-3 lg:items-end">
+            <ToggleGroup
+              type="single"
+              value={period}
+              onValueChange={(value) => {
+                if (!value && period === "custom") {
+                  setShowCustomRange((visible) => !visible);
+                  return;
+                }
+                if (!value) return;
+                const nextPeriod = value as ReportFilterPeriod;
+                setPeriod(nextPeriod);
+                setShowCustomRange(nextPeriod === "custom");
+              }}
+              className="h-10 max-w-full justify-start overflow-x-auto"
               aria-label="Report period"
             >
-              {periods.map((period) => (
-                <Button
-                  key={period}
-                  size="sm"
-                  variant={days === period ? "default" : "ghost"}
-                  onClick={() => setDays(period)}
-                  aria-pressed={days === period}
+              {periodOptions.map((option) => (
+                <ToggleGroupItem
+                  key={option.value}
+                  value={option.value}
+                  className="min-w-16"
                 >
-                  {period} days
-                </Button>
+                  {option.value === "custom" && <CalendarDays />}
+                  {option.label}
+                </ToggleGroupItem>
               ))}
+            </ToggleGroup>
+            {period === "custom" && showCustomRange && (
+              <FieldGroup className="grid grid-cols-2 gap-3 rounded-lg border bg-card p-3">
+                <Field>
+                  <FieldLabel htmlFor="ga-start-date">From</FieldLabel>
+                  <Input
+                    id="ga-start-date"
+                    type="date"
+                    value={customRange.start}
+                    max={customRange.end}
+                    onChange={(event) =>
+                      setCustomRange((range) => ({
+                        ...range,
+                        start: event.target.value,
+                      }))
+                    }
+                  />
+                </Field>
+                <Field>
+                  <FieldLabel htmlFor="ga-end-date">To</FieldLabel>
+                  <Input
+                    id="ga-end-date"
+                    type="date"
+                    value={customRange.end}
+                    min={customRange.start}
+                    max={dateInputValue(new Date())}
+                    onChange={(event) =>
+                      setCustomRange((range) => ({
+                        ...range,
+                        end: event.target.value,
+                      }))
+                    }
+                  />
+                </Field>
+              </FieldGroup>
+            )}
+            <div className="flex items-center gap-2">
+              <Button
+                variant="outline"
+                onClick={exportData}
+                disabled={!report || query.isFetching}
+              >
+                <ArrowDownToLine data-icon="inline-start" />
+                Export data
+              </Button>
+              <Button
+                variant="outline"
+                size="icon"
+                aria-label="Refresh report"
+                onClick={() => void query.refetch()}
+                disabled={query.isFetching || !customRangeValid}
+              >
+                <RefreshCw className={query.isFetching ? "animate-spin" : ""} />
+              </Button>
             </div>
-            <Button
-              variant="outline"
-              size="icon"
-              aria-label="Refresh report"
-              onClick={() => void query.refetch()}
-              disabled={query.isFetching}
-            >
-              <RefreshCw className={query.isFetching ? "animate-spin" : ""} />
-            </Button>
           </div>
         </header>
 
-        {query.isError ? (
+        {!customRangeValid ? (
+          <p
+            role="alert"
+            className="rounded-xl border border-destructive/30 bg-destructive/5 p-4 text-sm"
+          >
+            Choose a valid custom date range ending today or earlier.
+          </p>
+        ) : query.isError ? (
           <div
             role="alert"
             className="rounded-xl border border-destructive/30 bg-destructive/5 p-5"
@@ -257,7 +459,8 @@ export function AdminGoogleAnalyticsPage() {
               <VisitorsChart
                 data={report?.trend}
                 loading={loading}
-                days={days}
+                period={period}
+                trendGranularity={report?.trendGranularity}
               />
               <TrafficChannels items={report?.channels} loading={loading} />
             </section>
@@ -370,11 +573,7 @@ function MetricCard({
   compact?: boolean;
 }) {
   return (
-    <Card className="relative gap-0 border border-border/60 py-0 shadow-sm transition-[box-shadow,transform] duration-200 hover:-translate-y-0.5 hover:shadow-md motion-reduce:transform-none">
-      <div
-        className="absolute inset-x-0 top-0 h-1 bg-primary/85"
-        aria-hidden="true"
-      />
+    <Card className="gap-0 border border-border/60 py-0 shadow-sm transition-[box-shadow,transform] duration-200 hover:-translate-y-0.5 hover:shadow-md motion-reduce:transform-none">
       <CardContent className={compact ? "p-5" : "p-6"}>
         <div className="flex items-start justify-between gap-3">
           <p className="text-sm font-medium text-muted-foreground">{label}</p>
@@ -400,11 +599,13 @@ function MetricCard({
 function VisitorsChart({
   data,
   loading,
-  days,
+  period,
+  trendGranularity,
 }: {
   data?: Report["trend"];
   loading: boolean;
-  days: number;
+  period: ReportFilterPeriod;
+  trendGranularity?: Report["trendGranularity"];
 }) {
   const reduceMotion = useReducedMotion();
   const points = data?.map((item) => ({
@@ -419,7 +620,11 @@ function VisitorsChart({
             Visitors over time
           </CardTitle>
           <CardDescription className="mt-1">
-            Daily activity across the last {days} days
+            {trendGranularity === "dateHour"
+              ? "Hourly activity today"
+              : trendGranularity === "yearMonth"
+                ? `Monthly activity for ${period === "default" ? "all available history" : "the selected period"}`
+                : "Daily activity for the selected period"}
           </CardDescription>
         </div>
         <div className="flex items-center gap-4 text-xs text-muted-foreground">
